@@ -4,6 +4,8 @@ extends Node2D
 ## O Godot nao tem MSAA em 2D no renderizador Compatibility; no original, a placa cuida disso.
 
 const SAMPLES := 4  # por lado, por pixel da tela
+const HANDHELD_SAMPLES := 2  # a placa do R36S e fraca
+const HANDHELD := "handheld"  # ligado no preset de exportacao
 const MAX_SIDE := 2048
 const SIZE_STEP := 64  # a imagem muda de tamanho aos saltos, para nao ser recriada a toda hora
 const SHRINK_AFTER := 60  # quadros sobrando espaco antes de a imagem diminuir
@@ -59,7 +61,7 @@ func refresh(bounds: Rect2) -> void:
 		return
 	_area.position = Vector2i(pixels.position.floor())
 	_area.size = _steady(Vector2i(((pixels.end - Vector2(_area.position)) / SIZE_STEP).ceil()) * SIZE_STEP)
-	var samples := SAMPLES
+	var samples := HANDHELD_SAMPLES if OS.has_feature(HANDHELD) else SAMPLES
 	while samples > 1 and _area.size[_area.size.max_axis_index()] * samples > MAX_SIDE:
 		samples /= 2
 	material.set_shader_parameter("spread", samples * 0.25)

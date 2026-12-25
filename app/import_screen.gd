@@ -11,10 +11,17 @@ Choose the package file, or a .zip with it inside.
 The game files are extracted only once, on this device."""
 const WORKING := "Extracting the game files..."
 const WIDTH := 860.0
+## Pasta onde procurar a copia sozinho, para aparelhos sem mouse nem seletor (dev/r36s).
+const FOLDER_VARIABLE := "DECONPILED_IMPORT"
+const FOLDER_HELP := """To play, you need your own copy of N+ from Xbox Live Arcade.
+Put the package file, or a .zip with it inside, in this folder and try again:
+%s
+The game files are extracted only once, on this device."""
 
 var _status := Label.new()
 var _button := Button.new()
 var _dialog := FileDialog.new()
+var _folder := OS.get_environment(FOLDER_VARIABLE)
 
 
 func _ready() -> void:
@@ -30,8 +37,8 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 36)
 	center.add_child(column)
 	column.add_child(_line(Label.new(), TITLE, 64, UIScreen.FOCUS))
-	column.add_child(_line(Label.new(), HELP, 26, UIScreen.LIGHT))
-	_button.text = "Choose file"
+	column.add_child(_line(Label.new(), HELP if _folder.is_empty() else FOLDER_HELP % _folder, 26, UIScreen.LIGHT))
+	_button.text = "Choose file" if _folder.is_empty() else "Try again"
 	_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_button.custom_minimum_size = Vector2(320, 76)
 	_button.add_theme_font_size_override("font_size", 30)
@@ -41,7 +48,10 @@ func _ready() -> void:
 		_button.add_theme_stylebox_override(state, box)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		_button.add_theme_color_override(state, UIScreen.DARK)
-	_button.pressed.connect(_dialog.popup_centered_ratio.bind(0.8))
+	if _folder.is_empty():
+		_button.pressed.connect(_dialog.popup_centered_ratio.bind(0.8))
+	else:
+		_button.pressed.connect(_import_folder)
 	column.add_child(_button)
 	column.add_child(_line(_status, "", 26, Color.WHITE))
 	_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -50,6 +60,37 @@ func _ready() -> void:
 	_dialog.file_selected.connect(import)
 	add_child(_dialog)
 	get_window().files_dropped.connect(_on_files_dropped)
+	_button.grab_focus()
+	if not _folder.is_empty():
+		_import_folder()
+
+
+func _unhandled_input(event: InputEvent) -> void:  # sem isto nao ha como sair pelo controle
+	if not _folder.is_empty() and event.is_action_pressed("ui_cancel"):
+		get_tree().quit()
+
+
+## Tenta os arquivos da pasta, um a um, ate achar o jogo.
+func _import_folder() -> void:
+	if _button.disabled:
+		return
+	_button.disabled = true
+	_status.text = WORKING
+	for i in 2:
+		await get_tree().process_frame
+	var error := "No file found in the folder."
+	for file_name in DirAccess.get_files_at(_folder):
+		if file_name.get_extension().to_lower() == "txt":
+			continue
+		var result := GameImporter.import_file(_folder.path_join(file_name))
+		if result.is_empty():
+			_status.text = ""
+			_button.disabled = false
+			imported.emit()
+			return
+		error = "%s: %s" % [file_name, result]
+	_status.text = error
+	_button.disabled = false
 	_button.grab_focus()
 
 

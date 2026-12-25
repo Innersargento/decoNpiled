@@ -1,0 +1,24 @@
+{
+  "version": 4,
+  "name": "deconpiled.zip",
+  "items": ["decoNpiled.sh", "deconpiled"],
+  "items_opt": [],
+  "attr": {
+    "title": "decoNpiled",
+    "porter": [],
+    "desc": "N+ reimplemented in Godot. Needs your own XBLA copy of the game.",
+    "desc_md": null,
+    "inst": "Put your N+ XBLA package, or a .zip with it inside, in ports/deconpiled/gamefile and start the game.",
+    "inst_md": null,
+    "genres": ["platformer"],
+    "image": null,
+    "rtr": false,
+    "exp": true,
+    "runtime": ["weston_pkg_0.2.squashfs", "godot_4.7.1.squashfs"],
+    "store": [],
+    "availability": "paid",
+    "reqs": [],
+    "arch": ["aarch64"],
+    "min_glibc": ""
+  }
+}
