@@ -4,14 +4,14 @@ A N+ reimplementation in Godot engine, Hobby experiment.
 
 # alerts
 
--If you dislike AI use, do not use this project, since it is 100% LLM code and you may encounter issues.
--The assets used in the game should be provided with your dumped XBLA copy of the game.
+- If you dislike AI use, do not use this project, since it is 100% LLM code and you may encounter issues.
+- The assets used in the game should be provided with your dumped XBLA copy of the game.
 
 # Tools used
 
--Godot Engine as the backend
--Claude Opus 5.6 for code and assets generation
--Godot MCP for Claude
+- Godot Engine as the backend
+- Claude Opus 5.6 for code and assets generation
+- Godot MCP for Claude
 
 # About
 
@@ -19,10 +19,10 @@ The original code is PPC ( Power PC ), so by using a LLM i could extract the gam
 
 # Features
 
- -All playable maps
- -Level Editor
- -Achievements
- -Linux, Android and Windows support
+ - All playable maps
+ - Level Editor
+ - Achievements
+ - Linux, Android and Windows support
    
 
 
