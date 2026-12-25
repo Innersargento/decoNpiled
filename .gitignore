@@ -1,0 +1,11 @@
+.godot/
+build/
+*.apk
+*.idsig
+docs/
+addons/godot_mcp/
+__pycache__/
+
+# Original game files: never commit them
+assets/*
+!assets/.gdignore
