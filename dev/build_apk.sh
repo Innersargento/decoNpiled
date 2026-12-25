@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 preset=${1:-Android}
 case $preset in
-	Android) out=build/recoNpiled.apk ;;
+	Android) out=build/decoNpiled.apk ;;
 	Emulador) out=build/emulador.apk ;;
 	*) echo "preset desconhecido: $preset" >&2; exit 1 ;;
 esac

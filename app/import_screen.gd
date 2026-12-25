@@ -5,7 +5,7 @@ extends CanvasLayer
 
 signal imported
 
-const TITLE := "recoNpiled"
+const TITLE := "decoNpiled"
 const HELP := """To play, you need your own copy of N+ from Xbox Live Arcade.
 Choose the package file, or a .zip with it inside.
 The game files are extracted only once, on this device."""

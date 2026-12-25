@@ -1,7 +1,7 @@
 class_name GameData
 extends RefCounted
 ## Acesso aos arquivos originais do jogo, lidos direto dos zips que GameImporter tira da copia XBLA.
-## A pasta vem de RECONPILED_ASSETS, de FOLDER ou de assets/ no projeto.
+## A pasta vem de DECONPILED_ASSETS, de FOLDER ou de assets/ no projeto.
 
 const ZIPS := ["Data0.zip", "Data1.zip"]
 const EXTRA := "Achievements.zip"  # desenhos das conquistas; pode faltar
@@ -72,7 +72,7 @@ static func _key(path: String) -> String:
 
 static func _find_dir() -> String:
 	var candidates := [
-		OS.get_environment("RECONPILED_ASSETS"),
+		OS.get_environment("DECONPILED_ASSETS"),
 		FOLDER,
 		ProjectSettings.globalize_path("res://").path_join("assets"),
 	]

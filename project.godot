@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="recoNpiled"
+config/name="decoNpiled"
 run/main_scene="res://app/app.tscn"
 config/version="0.1"
 config/quit_on_go_back=false

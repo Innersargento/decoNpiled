@@ -1,4 +1,4 @@
-# recoNpiled
+# decoNpiled
 
 A N+ reimplementation in Godot engine, Hobby experiment.
 
