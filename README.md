@@ -1,4 +1,9 @@
-# decoNpiled
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/logo-dark.png">
+    <img src=".github/logo.png" alt="decoNpiled" width="600">
+  </picture>
+</h1>
 
 A N+ reimplementation in Godot engine, Hobby experiment.
 
