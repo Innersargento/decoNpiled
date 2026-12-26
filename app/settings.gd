@@ -19,6 +19,7 @@ func _init() -> void:
 	file.load(PATH)  # sem arquivo, valem os padroes
 	for key: String in DEFAULTS:
 		values[key] = int(file.get_value("settings", key, DEFAULTS[key]))
+	values[RENDERER] = Renderer.chosen()  # no R36S o lancador pode ter voltado ao OpenGL
 
 
 func save(new_values: Dictionary) -> void:

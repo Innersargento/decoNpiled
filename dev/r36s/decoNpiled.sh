@@ -60,14 +60,39 @@ native="$GAMEDIR/native/deconpiled.gdextension"
 $GPTOKEYB2 "godot471" -x > /dev/null 2>&1 &
 pm_platform_helper "$godot_dir/$godot_executable"
 
-$ESUDO env CRUSTY_BLOCK_INPUT=1 \
-"$weston_dir/westonwrap.sh" headless noop kiosk crusty_x11egl \
-XDG_DATA_HOME="$CONFDIR" DECONPILED_IMPORT="$GAMEDIR/gamefile" DECONPILED_NATIVE="$native" \
-"$godot_dir/$godot_executable" \
---resolution "${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}" -f \
---rendering-driver opengl3_es --audio-driver ALSA --main-pack "$GAMEDIR/deconpiled.pck"
+# Abre o jogo. Uso: run_game "<modo do westonwrap>" <opcoes de video do Godot>
+run_game() {
+  local mode=$1
+  shift
+  $ESUDO env CRUSTY_BLOCK_INPUT=1 \
+  "$weston_dir/westonwrap.sh" $mode \
+  XDG_DATA_HOME="$CONFDIR" DECONPILED_IMPORT="$GAMEDIR/gamefile" DECONPILED_NATIVE="$native" \
+  "$godot_dir/$godot_executable" \
+  --resolution "${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}" -f \
+  "$@" --audio-driver ALSA --main-pack "$GAMEDIR/deconpiled.pck"
+  $ESUDO "$weston_dir/westonwrap.sh" cleanup
+}
 
-$ESUDO "$weston_dir/westonwrap.sh" cleanup
+# Os arquivos de app/renderer.gd. O crusty so conhece OpenGL ES; em Vulkan quem poe a imagem na tela
+# e o proprio Weston. Se o Vulkan nao abrir, ou ninguem confirmar que ve a imagem, volta ao OpenGL.
+userdir="$CONFDIR/godot/app_userdata/decoNpiled"
+while true; do
+  $ESUDO rm -f "$userdir/restart"
+  if grep -q '^renderer/rendering_method="mobile"' "$userdir/renderer.cfg" 2>/dev/null; then
+    run_game "drm gl kiosk system" --rendering-method mobile --rendering-driver vulkan
+    if [ ! -f "$userdir/renderer_ok" ]; then
+      echo "Vulkan was not confirmed, going back to OpenGL"
+      $ESUDO rm -f "$userdir/renderer.cfg"
+      # se o arquivo nao sai (cartao so de leitura), nao insiste
+      [ -f "$userdir/renderer.cfg" ] && break
+      continue
+    fi
+  else
+    run_game "headless noop kiosk crusty_x11egl" --rendering-driver opengl3_es
+  fi
+  [ -f "$userdir/restart" ] || break
+done
+
 if [[ "$PM_CAN_MOUNT" != "N" ]]; then
   $ESUDO umount "$weston_dir"
   $ESUDO umount "$godot_dir"

@@ -28,7 +28,7 @@ The original code is PPC ( Power PC ), so by using a LLM i could extract the gam
  - Level Editor
  - Achievements
  - Linux, Android and Windows support
- - OpenGL or Vulkan, chosen in Settings (needs a restart)
+ - OpenGL or Vulkan, chosen in Settings (needs a restart). On the R36S, Vulkan depends on the system's driver; if it does not work, the game goes back to OpenGL by itself
  - R36S and similar handhelds, through PortMaster (`dev/build_r36s.sh`). This build also compiles a small C++ library for speed, so it needs `git` and `uv`; the first run downloads the tools and takes a few minutes
    
 

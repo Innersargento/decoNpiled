@@ -6,7 +6,7 @@ extends ScreenController
 const LAYOUT := "Settings"
 const KEPT := ["RenderablePanel1", "OkBtn"]
 const FIRST_ID := 1100
-const PANEL_Y := -19.0  # termina junto com o do Settings, que fica por baixo e cresce com o Renderer
+const PANEL_Y := 6.0  # termina junto com o do Settings, que fica por baixo
 const FIRST_ROW := 102.0
 const ROW := 43.0
 const BOX := Vector2(120, 38)
@@ -70,7 +70,7 @@ func _setup() -> void:
 	ok.nav[UIScreen.Nav.UP] = FIRST_ID + ROWS.size() - 1
 	ok.nav[UIScreen.Nav.DOWN] = FIRST_ID
 	screen.element("RenderablePanel1").rect.size.y = bottom + 74.0 - screen.element("RenderablePanel1").rect.position.y
-	screen.element("Panel").rect.position.y = PANEL_Y + (SettingsScreen.ROW * 0.5 if Renderer.can_choose() else 0.0)
+	screen.element("Panel").rect.position.y = PANEL_Y
 	screen.set_focus(PerformanceOverlay.ENABLED)
 	_update_disabled()
 
