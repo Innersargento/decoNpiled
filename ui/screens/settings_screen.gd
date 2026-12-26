@@ -2,6 +2,17 @@ class_name SettingsScreen
 extends ScreenController
 
 const ONLINE_HEIGHT := 100.0
+const PERFORMANCE := "PerformanceBtn"
+const PERFORMANCE_ID := 1001
+const BUTTON_ROW := 50.0
+
+
+func hint() -> Dictionary:
+	if screen.focus_name() != PERFORMANCE:
+		return super()
+	var entry := app.ctx.help.lookup(screen.layout.name, "OkBtn").duplicate()
+	entry[0] = ["", "Choose which performance numbers\nto show over the game."]
+	return entry
 
 
 func cancel() -> void:
@@ -20,6 +31,7 @@ func close() -> void:
 func _setup() -> void:
 	screen.values = app.settings.values.duplicate()
 	_remove_online_part()
+	_add_performance_button()
 	var costumes := PackedStringArray()
 	for id in app.costumes.name_ids():
 		costumes.append(_text(id))
@@ -40,8 +52,36 @@ func _remove_online_part() -> void:
 	screen.element("Panel").rect.position.y += ONLINE_HEIGHT * 0.5
 
 
+## O original nao tem este botao; ele fica acima dos outros dois.
+func _add_performance_button() -> void:
+	var reset := screen.element("ButtonResetToDefaults")
+	var button := ScreenData.Element.new()
+	button.type = ScreenData.Type.BUTTON
+	button.id = PERFORMANCE_ID
+	button.name = PERFORMANCE
+	button.rect = reset.rect
+	button.style = reset.style
+	button.icon = 3
+	button.number = 1
+	button.nav[UIScreen.Nav.UP] = screen.element("SelectionBoxGore").id
+	button.nav[UIScreen.Nav.DOWN] = reset.id
+	screen.add_element("Panel", button)
+	screen.texts[PERFORMANCE] = "PERFORMANCE"
+	screen.element("SelectionBoxGore").nav[UIScreen.Nav.DOWN] = button.id
+	reset.nav[UIScreen.Nav.UP] = button.id
+	for other: String in ["ButtonResetToDefaults", "OkBtn"]:
+		screen.element(other).rect.position.y += BUTTON_ROW
+		screen.element(other).number += 1
+	screen.element("RenderablePanel1").rect.size.y += BUTTON_ROW
+	screen.element("Panel").rect.position.y -= BUTTON_ROW * 0.5
+
+
 func _on_activated(button: String) -> void:
 	match button:
+		PERFORMANCE:
+			_play(SOUND_FORWARD)
+			(app.open(PerformanceScreen.LAYOUT, PerformanceScreen.new()) as PerformanceScreen).on_saved(
+					func(chosen: Dictionary) -> void: screen.values.merge(chosen, true))
 		"OkBtn":
 			app.settings.save(screen.values)
 			close()

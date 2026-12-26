@@ -16,6 +16,7 @@ var campaign: Campaign
 var achievements: Achievements
 var sounds: SoundPlayer
 var game: Game
+var performance: PerformanceOverlay
 var editing: EditorSession  # so com o editor de fases aberto
 var stack: Array[ScreenController] = []  # a ultima recebe os comandos
 var episode_group := "episodes"
@@ -81,6 +82,8 @@ func _start(data: GameData) -> void:
 	sounds = SoundPlayer.new(data)
 	add_child(sounds)
 	_game_sounds = GameSounds.new(sounds)
+	performance = PerformanceOverlay.new()
+	add_child(performance)
 	apply_settings()
 	KeyArt.detect()
 	_backdrop = MenuBackdrop.new(ctx, sounds)
@@ -242,6 +245,7 @@ func apply_settings() -> void:
 	sounds.set_volumes(settings.values["SoundSlider"] * 0.01, settings.values["MusicSlider"] * 0.01)
 	GameSounds.gore = settings.values["SelectionBoxGore"] == 1
 	GameEffects.gore = GameSounds.gore
+	performance.configure(settings.values)
 	Rumble.enabled = settings.values["SelectionBoxVibration"] == 1
 	if game != null:
 		game.set_ninja_colors(costumes.colors(settings.values["NinjaSelect"]))

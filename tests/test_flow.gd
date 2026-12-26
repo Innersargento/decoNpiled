@@ -202,6 +202,7 @@ func _help() -> void:
 	_expect(ninja.colors != before or settings.screen.disabled.has("NinjaSelect"), "traje muda o ninja")
 	await _photo("ajustes")
 	settings.navigate(UIScreen.Nav.LEFT, false)
+	await _performance(settings)
 	settings.cancel()
 	await _wait(0.8)
 	_check("MainMenu")
@@ -213,6 +214,58 @@ func _help() -> void:
 		hint.close()
 		await _wait(0.5)
 	_check("MainMenu")
+
+
+## Liga o overlay, escolhe as linhas, desfaz ao cancelar e guarda ao confirmar.
+func _performance(settings: SettingsScreen) -> void:
+	var saved := app.settings.values.duplicate()
+	app.settings.values.merge({"PerfOverlay": 0, "PerfFps": 1, "PerfFrame": 1}, true)
+	settings.screen.values = app.settings.values.duplicate()
+	app.apply_settings()
+	settings.screen.set_focus("SelectionBoxGore")
+	settings.navigate(UIScreen.Nav.DOWN, false)
+	_expect(settings.screen.focus_name() == SettingsScreen.PERFORMANCE, "botao Performance abaixo do sangue")
+	await _photo("ajustes_desempenho")
+	settings.accept()
+	await _wait(0.8)
+	var screen := app.top() as PerformanceScreen
+	_expect(screen != null and not app.performance.visible, "tela de desempenho, com o overlay desligado")
+	screen.navigate(UIScreen.Nav.DOWN, false)
+	_expect(screen.screen.focus_name() == "OkBtn", "desligado, as linhas nao se escolhem")
+	screen.navigate(UIScreen.Nav.UP, false)
+	screen.screen.set_focus("PerfOverlay")
+	screen.navigate(UIScreen.Nav.RIGHT, false)
+	await _wait(1.2)
+	var overlay := app.performance
+	_expect(overlay.visible and overlay.lines.any(_starts_with("FPS")), "a previa mostra as medidas")
+	screen.navigate(UIScreen.Nav.DOWN, false)
+	screen.navigate(UIScreen.Nav.RIGHT, false)
+	await _wait(0.8)
+	_expect(not overlay.lines.any(_starts_with("FPS")) and overlay.lines.any(_starts_with("Frame")), "linha desligada some")
+	await _photo("desempenho")
+	screen.cancel()
+	await _wait(0.6)
+	_check("GenericDialog")
+	app.top().screen.set_focus("YesBtn")
+	await _press(KEY_ENTER, 0.8)
+	_expect(app.top() == settings and not overlay.visible and not overlay.stats.running(), "sair sem salvar desfaz")
+	settings.accept()
+	await _wait(0.8)
+	screen = app.top() as PerformanceScreen
+	screen.screen.set_focus("PerfOverlay")
+	screen.navigate(UIScreen.Nav.RIGHT, false)
+	screen.screen.set_focus("OkBtn")
+	screen.accept()
+	await _wait(0.8)
+	_expect(Settings.new().values["PerfOverlay"] == 1 and overlay.visible, "a escolha fica salva")
+	_expect(app.top() == settings and settings.screen.values == app.settings.values, "Settings conhece a escolha")
+	app.settings.save(saved)
+	app.apply_settings()
+	settings.screen.values = saved.duplicate()
+
+
+func _starts_with(prefix: String) -> Callable:
+	return func(line: Array) -> bool: return line[0].begins_with(prefix)
 
 
 func _menus() -> void:

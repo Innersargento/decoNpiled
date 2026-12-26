@@ -1,11 +1,13 @@
 class_name Settings
 extends RefCounted
-## Opcoes do jogador. As chaves sao os nomes dos elementos da tela Settings.
+## Opcoes do jogador. As chaves sao os nomes dos elementos da tela Settings e da PerformanceScreen.
 
 const PATH := "user://settings.cfg"
 const DEFAULTS := {
 	"SoundSlider": 100, "MusicSlider": 100, "NinjaSelect": 0, "SelectionBoxVibration": 1,
 	"SelectionBoxGore": 1,
+	"PerfOverlay": 0, "PerfFps": 1, "PerfFrame": 1, "PerfLimit": 1, "PerfCpu": 1, "PerfGpu": 1,
+	"PerfDraws": 0, "PerfMemory": 0, "PerfDevice": 0, "PerfGraph": 0,
 }
 
 var values: Dictionary = {}
