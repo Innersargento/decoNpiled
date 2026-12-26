@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Gera o APK em build/. Uso: dev/build_apk.sh [Android|Emulador]
 #
-# Assina com a chave de depuracao do Android (~/.android/debug.keystore): serve para testar,
-# nao para publicar. Nao mexe nas configuracoes do editor nem no SDK.
+# Assina com dev/android/debug.keystore, uma chave de depuracao publica, sempre a mesma: com outra,
+# o Android recusa a atualizacao. Nao serve para a Play Store. Nao mexe nas configuracoes do editor nem no SDK.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -15,7 +15,7 @@ esac
 godot=${GODOT:-$HOME/AppImage/godot.x86_64}
 sdk=${ANDROID_HOME:-$HOME/Android/Sdk}
 java=${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}
-key=$HOME/.android/debug.keystore
+key=$PWD/dev/android/debug.keystore
 # O Godot 4.8 procura as versoes 36.1.0 e android-36. Sem Gradle ele so usa o apksigner, que e o
 # mesmo na 36.0.0; da plataforma
 # e do sdkmanager, so confere se existem.

@@ -1,8 +1,7 @@
 # Compila Linux, Windows, Android e R36S e publica um release. So roda quando alguem pede:
 # aba Actions > Release > Run workflow, ou: gh workflow run release.yml -f version=1.1
 #
-# Precisa do segredo ANDROID_KEYSTORE (a chave em base64). Tem que ser sempre a mesma chave:
-# com outra, o Android recusa a atualizacao e a pessoa perde o progresso ao reinstalar.
+# O APK e assinado com a chave de depuracao do repositorio (dev/build_apk.sh): nao precisa de segredo.
 # Os testes nao rodam aqui: dependem dos arquivos originais do jogo, que nao vao para o GitHub.
 name: Release
 
@@ -39,18 +38,13 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     env:
-      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
       GH_TOKEN: ${{ github.token }}
       PUBLISH: ${{ inputs.publish }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check version, tag and Android key
+      - name: Check version and tag
         run: |
           dev/set_version.sh "$VERSION" 1
-          if [[ -z $KEYSTORE ]]; then
-            echo "::error::Missing the ANDROID_KEYSTORE secret"
-            exit 1
-          fi
           if [[ $PUBLISH == true ]] && [[ -n $(git ls-remote --tags origin "refs/tags/$VERSION") ]]; then
             echo "::error::Tag $VERSION already exists"
             exit 1
@@ -102,13 +96,7 @@ jobs:
           timeout 60 "$RUNNER_TEMP/linux/decoNpiled.x86_64" --headless --quit-after 120 2>&1 | tee "$RUNNER_TEMP/log"
           ! grep -E "SCRIPT ERROR|Parse Error" "$RUNNER_TEMP/log"
       - name: Android
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-        run: |
-          mkdir -p ~/.android
-          base64 -d <<< "$KEYSTORE" > ~/.android/debug.keystore
-          JAVA_HOME=$JAVA_HOME_17_X64 dev/build_apk.sh
-          rm ~/.android/debug.keystore
+        run: JAVA_HOME=$JAVA_HOME_17_X64 dev/build_apk.sh
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-android
