@@ -16,19 +16,33 @@ class Contact:
 class DoorEdges:
 	var cell: Vector2i
 	var side: int
-	var closed := true
+	var closed := true:
+		set(value):
+			closed = value
+			if native != null:
+				native.set_closed(index, value)
+	var native: RefCounted
+	var index := 0  # na biblioteca em C++
 	var edges: Array[TileShapes.Edge] = []
 
 
 var level: LevelData
 var edges: Array[TileShapes.Edge]
 var doors: Array[DoorEdges] = []
+var native := Native.create(&"NativeWorld")  # as mesmas contas em C++, ou null
 var _cells: Array[Array] = []  # celula -> arestas que passam por ela
 
 
 func _init(new_level: LevelData) -> void:
 	level = new_level
 	edges = TileShapes.build_edges(level)
+	if native != null:
+		var points := PackedVector2Array()
+		for edge in edges:
+			points.append(edge.start)
+			points.append(edge.end)
+		native.setup(level.width, level.height, points)
+		return
 	_cells.resize(level.width * level.height)
 	for i in _cells.size():
 		_cells[i] = []
@@ -48,12 +62,22 @@ func add_door(cell: Vector2i, side: int) -> DoorEdges:
 	var half := DIRS[side].orthogonal() * 0.5
 	door.edges = [TileShapes.Edge.new(center - half, center + half),
 			TileShapes.Edge.new(center + half, center - half)]
+	if native != null:
+		door.index = native.add_door(PackedVector2Array([center - half, center + half, center + half, center - half]))
+		door.native = native
 	doors.append(door)
 	return door
 
 
 ## Contato mais fundo do circulo com o cenario, ou null.
 func deepest_contact(pos: Vector2, radius: float, velocity: Vector2) -> Contact:
+	if native != null:
+		if not native.deepest_contact(pos, radius, velocity):
+			return null
+		var contact := Contact.new()
+		contact.normal = native.contact_normal()
+		contact.depth = native.contact_depth()
+		return contact
 	var best: Contact = null
 	var x0 := clampi(floori(pos.x - radius), 0, level.width - 1)
 	var x1 := clampi(floori(pos.x + radius), 0, level.width - 1)
@@ -72,6 +96,8 @@ func deepest_contact(pos: Vector2, radius: float, velocity: Vector2) -> Contact:
 
 ## Normal da primeira parede entre os dois pontos; zero se o caminho estiver livre.
 func hit_normal(from: Vector2, to: Vector2) -> Vector2:
+	if native != null:
+		return native.hit_normal(from, to)
 	var length := from.distance_to(to)
 	if length <= 0.0:
 		return Vector2.ZERO
@@ -97,6 +123,8 @@ func hit_normal(from: Vector2, to: Vector2) -> Vector2:
 
 ## Distancia ate a parede a partir de `from`; NO_HIT se nada bloquear.
 func ray(from: Vector2, dir: Vector2, max_length := MAX_RAY, two_sided := false) -> float:
+	if native != null:
+		return native.ray(from, dir, max_length, two_sided)
 	var best := NO_HIT
 	for door in doors:
 		if door.closed:

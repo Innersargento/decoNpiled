@@ -32,7 +32,10 @@ class Shape:
 	var scale_y: bool
 	var texture: Texture2D
 	var points := PackedVector2Array()  # so nos poligonos: 3 por face
+	var indices := PackedInt32Array()
 	var area: Rect2  # dos pontos
+	var painted := PackedColorArray()  # cores dos vertices no ultimo desenho
+	var painted_with: Array = []  # o que elas usaram
 	var colors: Array[int] = []  # uma por face
 
 
@@ -57,7 +60,7 @@ class Pose:
 var parents: PackedInt32Array
 var animations: Dictionary = {}
 var shapes: Array[Shape] = []  # na ordem de desenho
-var _still: Dictionary = {}  # poses paradas, reaproveitadas
+var _still: Dictionary = {}  # poses paradas ou no primeiro instante, reaproveitadas
 
 
 static func parse(bytes: PackedByteArray, load_texture: Callable) -> Character:
@@ -115,7 +118,8 @@ func pose(anim_name: String, value := 0.0) -> Array[Pose]:
 ## Pose num instante da propria animacao, sem velocidade nem repeticao.
 func pose_at(anim_name: String, time: float) -> Array[Pose]:
 	var anim: Clip = animations[anim_name]
-	if anim.duration <= 0.0 and _still.has(anim_name):
+	var still := anim.duration <= 0.0 or time == 0.0
+	if still and _still.has(anim_name):
 		return _still[anim_name]
 	var out: Array[Pose] = []
 	for i in parents.size():
@@ -128,7 +132,7 @@ func pose_at(anim_name: String, time: float) -> Array[Pose]:
 			var parent := out[parents[i]]
 			p.transform = parent.transform * Transform2D(turn, Vector2(parent.length, 0.0))
 		out.append(p)
-	if anim.duration <= 0.0:
+	if still:
 		_still[anim_name] = out
 	return out
 
@@ -160,16 +164,24 @@ func draw(canvas: CanvasItem, base: Transform2D, poses: Array[Pose], colors: Arr
 		if shape.texture != null:
 			canvas.draw_texture_rect(shape.texture, Rect2(-0.5, -0.5, 1, 1), false, Color(tint, alpha))
 		elif not shape.points.is_empty():
-			var vertex_colors := PackedColorArray()
-			for face in shape.colors:
-				var slot := COLOR_SLOTS.find(face)
-				var color := colors[slot] if slot >= 0 and slot < colors.size() else _argb(face)
-				color.a *= alpha
-				for k in 3:
-					vertex_colors.append(color)
-			RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),
-					PackedInt32Array(range(shape.points.size())), shape.points, vertex_colors)
+			var paint := [alpha, colors]
+			if shape.painted_with != paint:
+				shape.painted_with = [alpha, colors.duplicate()]
+				shape.painted = _paint(shape, colors, alpha)
+			RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), shape.indices, shape.points,
+					shape.painted)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+static func _paint(shape: Shape, colors: Array[Color], alpha: float) -> PackedColorArray:
+	var out := PackedColorArray()
+	for face in shape.colors:
+		var slot := COLOR_SLOTS.find(face)
+		var color := colors[slot] if slot >= 0 and slot < colors.size() else _argb(face)
+		color.a *= alpha
+		for k in 3:
+			out.append(color)
+	return out
 
 
 ## Camada maior fica atras; dentro da camada, a primeira forma do arquivo fica na frente.
@@ -254,6 +266,7 @@ static func _read_shape(s: StreamPeerBuffer, load_texture: Callable) -> Shape:
 		for k in 3:
 			shape.points.append(points[s.get_32()])
 		shape.colors.append(s.get_u32())
+	shape.indices = PackedInt32Array(range(shape.points.size()))
 	shape.area = Rect2(points[0], Vector2.ZERO)
 	for point in points:
 		shape.area = shape.area.expand(point)

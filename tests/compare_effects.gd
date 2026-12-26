@@ -23,6 +23,7 @@ func _init() -> void:
 			if i == int(run.stop):
 				effect.stop()
 			effect.tick()
+			effect.refresh()
 			for blend in 2:
 				var batch := effect.mesh.batches[blend]
 				var expected: Array = s.quads[blend]

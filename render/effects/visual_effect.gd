@@ -22,19 +22,22 @@ class LivePoint:
 			at = parent.at * data.local
 		elif data.kind == "AIMA":
 			at = _aimed(parent.at.origin, other.origin)
-		_keep(children, func(child: LivePoint) -> bool: return child.tick(delta, self, other))
-		_keep(emitters, func(emitter: EffectEmitters.Base) -> bool: return emitter.tick(delta, at, other))
-		return not children.is_empty() or not emitters.is_empty()
-
-	## Tira os que acabaram; o ultimo ocupa o lugar vago.
-	static func _keep(list: Array, alive: Callable) -> void:
+		# Quem acabou sai, e o ultimo ocupa o lugar vago.
 		var i := 0
-		while i < list.size():
-			if alive.call(list[i]):
+		while i < children.size():
+			if children[i].tick(delta, self, other):
 				i += 1
 			else:
-				list[i] = list[-1]
-				list.pop_back()
+				children[i] = children[-1]
+				children.pop_back()
+		i = 0
+		while i < emitters.size():
+			if emitters[i].tick(delta, at, other):
+				i += 1
+			else:
+				emitters[i] = emitters[-1]
+				emitters.pop_back()
+		return not children.is_empty() or not emitters.is_empty()
 
 	## Eixo Z, para onde as particulas saem, virado para o alvo (0x82255C68).
 	static func _aimed(from: Vector3, to: Vector3) -> Transform3D:
@@ -63,6 +66,7 @@ var file: EffectFile
 var mesh: EffectMesh
 var _source: LivePoint
 var _target: LivePoint
+var _stale := false
 
 
 func _init(new_file: EffectFile, from: Transform2D, to: Transform2D) -> void:
@@ -86,10 +90,20 @@ static func _in_space(at: Transform2D) -> Transform3D:
 func tick() -> bool:
 	var source_alive := _source.tick(DT, null, _target.at)
 	var target_alive := _target.tick(DT, null, _source.at)
+	_stale = true
+	return source_alive or target_alive
+
+
+## Monta o desenho do passo atual. Fica fora de tick(): com varios passos num quadro, so o
+## ultimo aparece.
+func refresh() -> void:
+	if not _stale:
+		return
+	_stale = false
 	mesh.clear()
 	_source.draw(mesh, _target.at)
 	_target.draw(mesh, _source.at)
-	return source_alive or target_alive
+	mesh.finish()
 
 
 ## Para de emitir; o que ja saiu termina sozinho (0x8225A190).

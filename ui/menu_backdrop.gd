@@ -10,6 +10,9 @@ const GAP := 20.0
 const VOLUME := 0.5
 const MIN_RECORDING := 600  # passos: a partida do jogador so aparece aqui se durar 10 s (0x8213BDC0)
 
+## Em aparelhos fracos so a partida mais a vista anda; as outras ficam paradas.
+static var one_at_a_time := OS.has_feature(SmoothCanvas.HANDHELD)
+
 var pinned: Replay  # a ultima partida do jogador, sempre numa das caixas
 
 var _data: GameData
@@ -18,6 +21,7 @@ var _screen: UIScreen
 var _boxes: Array[ReplayView] = []
 var _shown: Array[Replay] = [null, null, null]
 var _last_y := PackedFloat32Array([0.0, 0.0, 0.0])
+var _active := -1  # a que anda, com one_at_a_time
 var _count := 0
 var _time := 0.0
 
@@ -27,6 +31,7 @@ func _init(ctx: UIContext, sounds: SoundPlayer) -> void:
 	while _data.has(REPLAYS % _count):
 		_count += 1
 	_screen = ctx.open_screen("ReplayScreen")
+	_screen.rests = true
 	add_child(_screen)
 	_paper = ctx.texture(_screen.element("Background").texture)
 	for i in BOXES:
@@ -77,9 +82,29 @@ func _process(delta: float) -> void:
 		return
 	delta = minf(delta, ReplayView.MAX_DELTA)
 	_time = fmod(_time + delta, CYCLE)
-	for box in _boxes:
-		box.advance(delta)
+	if one_at_a_time:
+		_choose_active()
+		_boxes[_active].advance(delta)
+	else:
+		for box in _boxes:
+			box.advance(delta)
 	_move_boxes()
+
+
+## A mais perto do meio da tela. A que para cala os seus sons continuos.
+func _choose_active() -> void:
+	var best := 0
+	for i in BOXES:
+		if _distance_to_middle(i) < _distance_to_middle(best):
+			best = i
+	if best != _active:
+		if _active >= 0:
+			_boxes[_active].stop()
+		_active = best
+
+
+func _distance_to_middle(i: int) -> float:
+	return absf(_boxes[i].position.y + _boxes[i].size.y * 0.5 - UIScreen.SIZE.y * 0.5)
 
 
 func _move_boxes() -> void:
@@ -89,9 +114,12 @@ func _move_boxes() -> void:
 	for i in BOXES:
 		if _last_y[i] > y:
 			_load(i)
+		# A parada so precisa ser refeita quando anda um pixel inteiro.
+		var same := one_at_a_time and i != _active and floorf(_last_y[i]) == floorf(y)
 		_last_y[i] = y
 		_boxes[i].position.y = y
-		_boxes[i].refresh()
+		if not same:
+			_boxes[i].refresh()
 		y += pitch
 		if y > total - pitch:
 			y -= total

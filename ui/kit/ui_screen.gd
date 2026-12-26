@@ -46,7 +46,13 @@ var list: ListContent  # conteudo do elemento LIST_BOX
 var inserts: Dictionary = {}  # nome -> no que ocupa o lugar do elemento (replay, personagem)
 var cells: Array[Node2D] = []  # desenho de cada celula da grade
 
+## So redesenha quando algo muda. Para telas simples: quem mexer num elemento depois de aberta
+## (posicao, tamanho) precisa chamar queue_redraw().
+var rests := false
+
 var _ctx: UIContext
+var _drawn := 0  # resumo do que foi desenhado por ultimo
+var _sliding_text := false
 var _by_name: Dictionary = {}
 var _by_id: Dictionary = {}
 var _hit: Dictionary = {}  # nome -> Rect2 na tela
@@ -244,6 +250,8 @@ func drag_slider(pos: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	if rests and (state == State.CLOSED or not is_visible_in_tree()):
+		return
 	_time += delta
 	_clock += delta
 	if list != null:
@@ -255,11 +263,22 @@ func _process(delta: float) -> void:
 	elif state == State.CLOSING and _time >= _length(layout.anims_out, true):
 		state = State.CLOSED
 		closed.emit()
-	queue_redraw()
+	if not rests or _needs_redraw():
+		queue_redraw()
+
+
+func _needs_redraw() -> bool:
+	var now := [state, focus_name(), KeyArt.device, disabled, hidden_elements, texts, tints, scales, textures,
+			values, options].hash()
+	var changed := now != _drawn
+	_drawn = now
+	return changed or _sliding_text or state != State.OPEN and state != State.CLOSED \
+			or list != null or not inserts.is_empty() or not _bars.is_empty()
 
 
 func _draw() -> void:
 	_hit.clear()
+	_sliding_text = false
 	for insert: CanvasItem in inserts.values():
 		insert.modulate.a = 0.0  # ate o elemento dele ser desenhado
 	_draw_element(layout.root, Vector2.ZERO, 1.0)
@@ -465,6 +484,7 @@ func _draw_fitted(text: String, left: float, right: float, y: float, dots: float
 	var shift := 0.0
 	if width > right - left:
 		if focused:
+			_sliding_text = true
 			right -= 5
 			var overflow := width - (right - left)
 			var speed := 2.0 if overflow < 50.0 else 1.0

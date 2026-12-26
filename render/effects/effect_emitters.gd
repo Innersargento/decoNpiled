@@ -192,6 +192,9 @@ class Particles extends Base:  # 0x82250050, 0x82250680
 		return is_emitting() or not _live.is_empty()
 
 	func _move(delta: float, at: Transform3D, other: Transform3D) -> void:
+		var pull: int = data.number.pull
+		var drag: float = data.number.drag
+		var force: Vector3 = data.number.force
 		var i := 0
 		while i < _live.size():
 			var p := _live[i]
@@ -200,12 +203,11 @@ class Particles extends Base:  # 0x82250050, 0x82250680
 				_live[i] = _live[-1]
 				_live.pop_back()
 				continue
-			var force: Vector3 = data.number.force
-			if data.number.pull == 1:
+			if pull == 1:
 				force = _away(p.pos, other.origin)
-			elif data.number.pull == 2:
+			elif pull == 2:
 				force = _away(p.pos, at.origin)
-			p.velocity += (force - p.velocity * data.number.drag) * delta
+			p.velocity += (force - p.velocity * drag) * delta
 			p.pos += p.velocity * delta
 			p.angle += p.spin * delta
 			i += 1
@@ -300,25 +302,44 @@ class Particles extends Base:  # 0x82250050, 0x82250680
 		return Vector3(cos(angle) * flat, sin(angle) * flat, z)
 
 	func draw(mesh: EffectMesh, _at: Transform3D, _other: Transform3D) -> void:
+		if _live.is_empty():
+			return
+		var batch := mesh.batches[data.blend]
+		var ramp := data.ramp
+		var ends := ramp.ends
+		var last := ends.size() - 1
+		var streak: bool = data.number.streak
+		var stretch: float = data.number.stretch * 0.01
 		for p in _live:
 			if p.color.a <= 0.0:
 				continue
 			var part := p.age / p.life
-			var tint := p.color * EffectFile.sample_color(data.curve.color, part,
-					EffectFile.sample(data.curve.alpha, part))
-			var half := p.size * EffectFile.sample(data.curve.size, part) * 0.5
-			var x := Vector3(half, 0.0, 0.0)
-			var y := Vector3(0.0, half, 0.0)
-			if data.number.streak:  # comprida na direcao em que vai
+			var i := 0
+			while i < last and ends[i] < part:
+				i += 1
+			var start := ends[i - 1] if i > 0 else 0.0
+			var weight := (part - start) / (ends[i] - start)
+			var tint := p.color * ramp.from_color[i].lerp(ramp.to_color[i], weight)
+			var half := p.size * lerpf(ramp.from_size[i], ramp.to_size[i], weight) * 0.5
+			if streak:  # comprida na direcao em que vai
 				var speed := p.velocity.length()
-				y = p.velocity.normalized()
+				var y := p.velocity.normalized()
 				if speed == 0.0:
 					y = Vector3.UP.cross(EffectMesh.EYE - p.pos).normalized()
-				x = y.cross(EffectMesh.EYE - p.pos)
+				var x := y.cross(EffectMesh.EYE - p.pos)
 				x = (x.normalized() if x.length_squared() > 0.0 else Vector3.RIGHT) * half
-				y *= half * (1.0 + data.number.stretch * speed * 0.01)
+				y *= half * (1.0 + stretch * speed)
 				mesh.quad(data, part, p.pos - x + y, p.pos + x + y, p.pos + x - y, p.pos - x - y, tint, tint)
 				continue
-			x = x.rotated(Vector3.BACK, p.angle)
-			y = y.rotated(Vector3.BACK, p.angle)
-			mesh.quad(data, part, p.pos - x + y, p.pos + x + y, p.pos + x - y, p.pos - x - y, tint, tint)
+			var pos := Vector2(p.pos.x, p.pos.y)
+			var right := Vector2.from_angle(p.angle) * half
+			var up := Vector2(-right.y, right.x)
+			batch.points.append(pos - right + up)
+			batch.points.append(pos + right + up)
+			batch.points.append(pos + right - up)
+			batch.points.append(pos - right - up)
+			batch.colors.append(tint)
+			batch.colors.append(tint)
+			batch.colors.append(tint)
+			batch.colors.append(tint)
+			batch.uvs.append_array(mesh.uvs_of(data, part))

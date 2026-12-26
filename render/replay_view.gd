@@ -3,7 +3,9 @@ extends Control
 ## Caixa que mostra uma partida gravada (0x8220F7E8).
 
 const ZOOM := 25.0  # pixels por tile
-const MAX_DELTA := 0.1
+## No maximo dois passos por quadro. Num aparelho lento a gravacao anda devagar; tentar recuperar
+## o atraso so aumentaria o atraso, ate travar (1 fps no fundo do menu do R36S).
+const MAX_DELTA := 2.0 * Ninja.DT + 0.001
 
 var player: Replay.Player
 var follow := true  # o ninja fica no meio; senao, a fase
@@ -62,6 +64,8 @@ func refresh() -> void:
 	_view.camera.zoom = ZOOM
 	_view.camera.center = focus + Vector2(to_screen.x, -to_screen.y) / ZOOM
 	_view.screen_center = UIScreen.SIZE * 0.5 - position
+	var seen := size / ZOOM
+	_view.actors.visible_area = Rect2(focus - seen * 0.5, seen)
 	_view.fit()
 
 

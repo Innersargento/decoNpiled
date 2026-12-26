@@ -28,6 +28,7 @@ var _device := KeyArt.Device.PAD
 func _init(ctx: UIContext) -> void:
 	_ctx = ctx
 	screen = ctx.open_screen("HintScreen")
+	screen.rests = true
 	show({})
 
 
@@ -76,6 +77,7 @@ func show(entry: Dictionary) -> void:
 			screen.element(slot_name + "Art").rect.size = art_size
 			screen.element(slot_name + "Txt").rect.position = Vector2(x + 46, 4 + row * i + (row - ROW) * 0.5)
 	screen.element("CentreTxt").rect.size = Vector2(x - 170, 90)
+	screen.queue_redraw()
 
 
 ## Tecla desenhada no ponto tocado, para que a barra funcione com mouse e toque.

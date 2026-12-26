@@ -15,10 +15,23 @@ class Glyph:
 	var advance: float
 
 
+## Texto montado, com as posicoes a partir de zero.
+class Line:
+	var size := Vector2.ZERO
+	var pages: Array[Texture2D] = []
+	var places: Array[Rect2] = []
+	var uvs: Array[Rect2] = []
+	var is_art: Array[bool] = []  # botao do controle: nao leva a cor do texto
+
+
+const MAX_LINES := 400  # o relogio da fase cria um texto novo a cada passo
+
 var line_height: int
 var spacing: float
 var _glyphs: Dictionary = {}
 var _pages: Array[Texture2D] = []
+var _lines: Dictionary = {}  # texto -> Line
+var _lines_device := -1
 var _device_art: Dictionary = {}  # KeyArt.Device -> codigo do botao -> desenho que o substitui
 
 
@@ -55,6 +68,7 @@ static func load_font(data: GameData, path: String, size: int, letter_spacing: f
 
 ## Desenhos no lugar dos botoes do controle, para quem usa o teclado ou o toque.
 func set_device_art(art: Dictionary) -> void:
+	_lines.clear()
 	for device: KeyArt.Device in art:
 		_device_art[device] = {}
 		for code: int in art[device]:
@@ -77,33 +91,61 @@ func _whole_texture(texture: Texture2D) -> Glyph:
 
 
 func measure(text: String, wrap := NO_WRAP) -> Vector2:
-	var size := Vector2.ZERO
-	for item in _layout(text, wrap):
-		size.x = maxf(size.x, item[1].x + item[0].advance + spacing)
-		size.y = maxf(size.y, item[1].y + item[0].size.y)  # como no original: ultimo glifo inteiro
-	return size
+	return _line(text, wrap).size
 
 
 ## Desenha dentro de rect. clip limita o texto na horizontal (x inicial, x final).
 func draw(canvas: CanvasItem, text: String, rect: Rect2, color: Color, h := Align.BEGIN,
 		v := Align.BEGIN, wrap := NO_WRAP, clip := Vector2(-INF, INF)) -> void:
-	var free := rect.size - measure(text, wrap)
+	if color.a <= 0.0:
+		return
+	var line := _line(text, wrap)
+	var free := rect.size - line.size
 	var origin := (rect.position + Vector2(free.x * h * 0.5, free.y * v * 0.5)).round()
+	var art_color := Color(1, 1, 1, color.a)
+	var clipped := clip.x > -INF or clip.y < INF
+	for i in line.pages.size():
+		var dest := line.places[i]
+		dest.position += origin
+		var uv := line.uvs[i]
+		if clipped:
+			var x0 := maxf(dest.position.x, clip.x)
+			var x1 := minf(dest.end.x, clip.y)
+			if x1 <= x0:
+				continue
+			var scale := uv.size.x / dest.size.x
+			uv = Rect2(uv.position.x + (x0 - dest.position.x) * scale, uv.position.y, (x1 - x0) * scale, uv.size.y)
+			dest = Rect2(x0, dest.position.y, x1 - x0, dest.size.y)
+		canvas.draw_texture_rect_region(line.pages[i], dest, uv, art_color if line.is_art[i] else color)
+
+
+## Os mesmos textos voltam a cada quadro: ficam montados.
+func _line(text: String, wrap: float) -> Line:
+	if _lines_device != KeyArt.device or _lines.size() > MAX_LINES:
+		_lines.clear()
+		_lines_device = KeyArt.device
+	var key := text if wrap == NO_WRAP else "%s\n%s" % [wrap, text]
+	var line: Line = _lines.get(key)
+	if line == null:
+		line = _build_line(text, wrap)
+		_lines[key] = line
+	return line
+
+
+func _build_line(text: String, wrap: float) -> Line:
+	var line := Line.new()
 	for item in _layout(text, wrap):
 		var g: Glyph = item[0]
-		if g.page < 0:
-			continue
-		var pos: Vector2 = origin + item[1] + g.offset + Vector2(0, line_height)
-		var x0 := maxf(pos.x, clip.x)
-		var x1 := minf(pos.x + g.size.x, clip.y)
-		if x1 <= x0:
+		line.size.x = maxf(line.size.x, item[1].x + g.advance + spacing)
+		line.size.y = maxf(line.size.y, item[1].y + g.size.y)  # como no original: ultimo glifo inteiro
+		if g.page < 0 or g.size.x <= 0.0:
 			continue
 		var page := _pages[g.page]
-		var uv := Rect2(g.uv.position * page.get_size(), g.uv.size * page.get_size())
-		var scale := uv.size.x / g.size.x
-		uv = Rect2(uv.position.x + (x0 - pos.x) * scale, uv.position.y, (x1 - x0) * scale, uv.size.y)
-		var tint := Color(1, 1, 1, color.a) if item[2] else color
-		canvas.draw_texture_rect_region(page, Rect2(x0, pos.y, x1 - x0, g.size.y), uv, tint)
+		line.pages.append(page)
+		line.places.append(Rect2(item[1] + g.offset + Vector2(0, line_height), g.size))
+		line.uvs.append(Rect2(g.uv.position * page.get_size(), g.uv.size * page.get_size()))
+		line.is_art.append(item[2])
+	return line
 
 
 ## Lista de [Glyph, posicao, e_botao_do_controle]. O espaco depois da palavra tambem precisa

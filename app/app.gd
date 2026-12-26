@@ -25,6 +25,8 @@ const SWIPE_STEP := 70.0  # arrasto que anda um item
 
 var last_episode: Dictionary = {}  # grupo -> indice, para voltar ao mesmo lugar
 
+## Simples o bastante para so redesenhar quando mudam.
+const RESTING := ["MainMenu", "HelpAndOptions", "PauseDialog"]
 ## Telas com regra propria; as demais usam ScreenController.
 var _controllers := {
 	"PressButtonScreen": PressButtonScreen, "MainMenu": MainMenuScreen,
@@ -191,6 +193,7 @@ func open(screen_name: String, controller: ScreenController = null) -> ScreenCon
 		return null
 	if controller == null:
 		controller = _controllers.get(screen_name, ScreenController).new()
+	screen.rests = screen_name in RESTING
 	controller.attach(self, screen)
 	stack.append(controller)
 	_add_to_stage(screen)
@@ -232,6 +235,7 @@ func ask_text(title: String, body_id: int, text: String, done: Callable) -> void
 
 func open_main_menu() -> void:
 	_background = _add_to_stage(ctx.open_screen("MenuBackground"))
+	_background.rests = true
 	_hint = HintBar.new(ctx)
 	_hint.screen.z_index = 1  # a barra fica acima dos dialogos
 	_stage.add_child(_hint.screen)

@@ -79,7 +79,7 @@ func _wanted_loops(sim: Simulation) -> Dictionary:
 			out[[self, "skid"]] = ["NinjaSlideLoop", clampf(along * 0.5, 0.0, 1.0)]
 		elif ninja.state == Ninja.State.WALL:
 			out[[self, "wall"]] = ["NinjaWallSlideLoop", clampf(ninja.velocity.length() * 0.1, 0.0, 1.0)]
-	for object in sim.objects:
+	for object in sim.steady:
 		if object is SimEnemies.HomingTurret and object.state == SimEnemies.HomingTurret.FLYING:
 			out[object] = ["MissileLoop", object.speed / SimEnemies.HomingTurret.MAX_SPEED]
 		elif object is SimDrones.Laser and object.state == SimDrones.Shooter.FIRE:

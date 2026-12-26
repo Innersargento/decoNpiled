@@ -28,6 +28,8 @@ mkdir -p "$work/project" "$work/zip/deconpiled/gamefile" "$work/home" build
 git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf - | tar -xf - -C "$work/project"
 sed -i 's/PackedStringArray("4\.8"/PackedStringArray("4.7"/' "$work/project/project.godot"
 
+dev/build_native.sh "$work/zip/deconpiled/native" arm64
+
 export XDG_DATA_HOME=$work/home XDG_CONFIG_HOME=$work/home XDG_CACHE_HOME=$work/home
 "$godot" --headless --path "$work/project" --import
 "$godot" --headless --path "$work/project" --export-pack R36S "$work/zip/deconpiled/deconpiled.pck"

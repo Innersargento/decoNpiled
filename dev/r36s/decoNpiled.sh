@@ -53,12 +53,16 @@ mount_runtime() {
 mount_runtime "$weston_runtime" "$weston_dir"
 mount_runtime "$godot_runtime" "$godot_dir"
 
+# Fisica e efeitos em C++. Apagar a pasta native faz o jogo voltar ao GDScript.
+native="$GAMEDIR/native/deconpiled.gdextension"
+[ -f "$native" ] || native=""
+
 $GPTOKEYB2 "godot471" -x > /dev/null 2>&1 &
 pm_platform_helper "$godot_dir/$godot_executable"
 
 $ESUDO env CRUSTY_BLOCK_INPUT=1 \
 "$weston_dir/westonwrap.sh" headless noop kiosk crusty_x11egl \
-XDG_DATA_HOME="$CONFDIR" DECONPILED_IMPORT="$GAMEDIR/gamefile" \
+XDG_DATA_HOME="$CONFDIR" DECONPILED_IMPORT="$GAMEDIR/gamefile" DECONPILED_NATIVE="$native" \
 "$godot_dir/$godot_executable" \
 --resolution "${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}" -f \
 --rendering-driver opengl3_es --audio-driver ALSA --main-pack "$GAMEDIR/deconpiled.pck"

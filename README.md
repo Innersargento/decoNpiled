@@ -28,7 +28,7 @@ The original code is PPC ( Power PC ), so by using a LLM i could extract the gam
  - Level Editor
  - Achievements
  - Linux, Android and Windows support
- - R36S and similar handhelds, through PortMaster (`dev/build_r36s.sh`)
+ - R36S and similar handhelds, through PortMaster (`dev/build_r36s.sh`). This build also compiles a small C++ library for speed, so it needs `git` and `uv`; the first run downloads the tools and takes a few minutes
    
 
 

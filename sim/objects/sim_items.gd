@@ -8,6 +8,7 @@ class Gold extends SimObject:
 			active = false
 			sim.ninja.gold += 1
 			sim.gold_taken += 1
+			sim.start_ticking(self)
 			sim.events.append(["gold", pos])
 
 	func tick(_sim: Simulation) -> void:

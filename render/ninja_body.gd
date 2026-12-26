@@ -58,10 +58,12 @@ var poses: Array[Character.Pose] = []
 
 var _parents: PackedInt32Array
 var _links: Array[Link] = []
+var _by_bone: Array[Link] = []  # osso -> vareta, ou null
 
 
 func _init(parents: PackedInt32Array) -> void:
 	_parents = parents
+	_by_bone.resize(parents.size())
 
 
 ## `pose`: a da animacao; `base`: onde o ninja esta. `push`: deslocamento por passo que os
@@ -187,6 +189,7 @@ func _add_link(bone: int, pose: Character.Pose, push: Vector2, center: Vector2) 
 	points[link.a].links += 1
 	points[link.b].links += 1
 	_links.append(link)
+	_by_bone[bone] = link
 	return link
 
 
@@ -229,6 +232,7 @@ func _release(index: int) -> void:
 	var i := 0
 	while i < _links.size():
 		if _links[i].a == index or _links[i].b == index:
+			_by_bone[_links[i].bone] = null
 			_links[i] = _links[-1]
 			_links.pop_back()
 		else:
@@ -236,7 +240,4 @@ func _release(index: int) -> void:
 
 
 func _link_of(bone: int) -> Link:
-	for link in _links:
-		if link.bone == bone:
-			return link
-	return null
+	return _by_bone[bone] if bone >= 0 else null

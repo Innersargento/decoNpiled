@@ -15,6 +15,7 @@ class Batch:
 
 var batches: Array[Batch] = [Batch.new(), Batch.new()]
 var _cells: Array[PackedFloat32Array]
+static var _quad_indices := PackedInt32Array()
 
 
 func _init(cells: Array[PackedFloat32Array]) -> void:
@@ -29,12 +30,34 @@ func clear() -> void:
 func quad(emitter: EffectFile.Emitter, at: float, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
 		color_ab: Color, color_cd: Color) -> void:
 	var batch := batches[emitter.blend]
-	var first := batch.points.size()
-	for p: Vector3 in [a, b, c, d]:
-		batch.points.append(Vector2(p.x, p.y))
-	batch.colors.append_array([color_ab, color_ab, color_cd, color_cd])
-	batch.uvs.append_array(_uvs(_cells[emitter.cell], at))
-	batch.indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+	batch.points.append(Vector2(a.x, a.y))
+	batch.points.append(Vector2(b.x, b.y))
+	batch.points.append(Vector2(c.x, c.y))
+	batch.points.append(Vector2(d.x, d.y))
+	batch.colors.append(color_ab)
+	batch.colors.append(color_ab)
+	batch.colors.append(color_cd)
+	batch.colors.append(color_cd)
+	batch.uvs.append_array(uvs_of(emitter, at))
+
+
+## Chamar depois do ultimo quad. Os indices sao sempre os mesmos, entao ficam prontos.
+func finish() -> void:
+	for batch in batches:
+		var count := batch.points.size() / 4
+		while _quad_indices.size() < count * 6:
+			var first := _quad_indices.size() / 6 * 4
+			_quad_indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+		batch.indices = _quad_indices.slice(0, count * 6)
+
+
+func uvs_of(emitter: EffectFile.Emitter, at: float) -> PackedVector2Array:
+	var cell := _cells[emitter.cell]
+	if cell[6] == 1.0:
+		return _uvs(cell, at)
+	if emitter.still_uvs.is_empty():
+		emitter.still_uvs = _uvs(cell, at)
+	return emitter.still_uvs
 
 
 ## 0x8225DA18 e 0x8225DBA0. Os recortes parados saem de cabeca para baixo; os animados, nao.

@@ -1,0 +1,9 @@
+[configuration]
+
+entry_symbol = "deconpiled_init"
+compatibility_minimum = "4.7"
+
+[libraries]
+
+linux.x86_64 = "libdeconpiled.x86_64.so"
+linux.arm64 = "libdeconpiled.arm64.so"

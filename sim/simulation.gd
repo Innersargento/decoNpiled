@@ -9,6 +9,16 @@ var level: LevelData
 var world: SimWorld
 var ninja: Ninja
 var objects: Array[SimObject] = []
+var steady: Array[SimObject] = []  # os que podem ter som ou efeito continuo
+var shooters: Array[SimObject] = []  # os que tem efeito ao atirar
+## Fixos e pequenos: so importam para quem esta perto. E sem tick(), menos o ouro ja apanhado.
+const FIXED := [LevelData.ObjectType.GOLD, LevelData.ObjectType.MINE, LevelData.ObjectType.ONE_WAY_PLATFORM]
+const FIXED_REACH := 1.0  # tiles; o maior alcance deles e 0,92
+const DEAD_MARGIN := 3.0  # folga para os empurroes que o corpo leva durante o passo
+
+var _ticking: Array[SimObject] = []
+var _deadly: Array[SimObject] = []  # os que tocam o corpo
+var _near: Dictionary = {}  # celula do ninja -> objetos que podem toca-lo, na ordem da lista
 var gold_taken := 0  # neste passo
 ## Pontos do corpo do ninja morto; quem simula o corpo os entrega aqui.
 var dead_points: Array[SimBody] = []
@@ -27,6 +37,15 @@ func _init(new_level: LevelData) -> void:
 		var object := SimObject.create(data, world)
 		if object != null:
 			objects.append(object)
+			if object.type not in FIXED:
+				_ticking.append(object)
+			if object.touches_dead:
+				_deadly.append(object)
+			if object is SimEnemies.HomingTurret or object is SimDrones.Laser or object is SimItems.ElectricFence \
+					or object is SimEnemies.RotatingTurret:
+				steady.append(object)
+			if object is SimDrones.Laser or object is SimDrones.ChainGun or object is SimEnemies.GaussTurret:
+				shooters.append(object)
 	ninja = Ninja.new(start + Vector2(0.0, 0.1))
 
 
@@ -48,20 +67,41 @@ func step(axis: float, jump: bool) -> void:
 	ninja.tick()
 	if was_alive and ninja.status == Ninja.Status.DEAD:
 		events.append(["death", ninja.pos])
-	for object in objects:
+	for object in _ticking:
 		object.tick(self)
 	if ninja.status == Ninja.Status.ALIVE:
-		for object in objects:
+		for object in _objects_near(Vector2i(ninja.pos.floor())):
 			object.collide(self, ninja)
-	elif ninja.status == Ninja.Status.DEAD:
-		for object in objects:
-			if object.touches_dead:
+	elif ninja.status == Ninja.Status.DEAD and not dead_points.is_empty():
+		var area := Rect2(dead_points[0].pos, Vector2.ZERO)
+		for point in dead_points:
+			area = area.expand(point.pos)
+		area = area.grow(DEAD_MARGIN)
+		for object in _deadly:
+			if object.type not in FIXED or area.has_point(object.pos):
 				for point in dead_points:
 					object.collide(self, point)
 	ninja.collide_world(world)
 	for event in ninja.events:
 		events.append([event, ninja.pos])
 	ninja.events.clear()
+
+
+func _objects_near(cell: Vector2i) -> Array[SimObject]:
+	if not _near.has(cell):
+		# Uma celula a mais de folga: os objetos anteriores da lista podem empurrar o ninja.
+		var area := Rect2(cell, Vector2.ONE).grow(FIXED_REACH + 1.0)
+		var found: Array[SimObject] = []
+		for object in objects:
+			if object.type not in FIXED or area.has_point(object.pos):
+				found.append(object)
+		_near[cell] = found
+	return _near[cell]
+
+
+## O ouro apanhado conta os passos da animacao.
+func start_ticking(object: SimObject) -> void:
+	_ticking.append(object)
 
 
 ## O ninja vivo esta a vista deste ponto?

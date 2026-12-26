@@ -80,10 +80,10 @@ func _struck(sim: Simulation) -> void:
 
 
 func _objects(sim: Simulation) -> void:
-	for object in sim.objects:
-		if _timers.has(object):
-			_spark(object)
-		elif object is SimDrones.Laser:
+	for object: SimObject in _timers:
+		_spark(object)
+	for object in sim.shooters:
+		if object is SimDrones.Laser:
 			if object.state == SimDrones.Shooter.PREFIRE and object.counter == 0:  # 0x821A4038
 				_view.play("LaserDronePrefire", _facing(object.pos, object.aim - object.pos),
 						Transform2D(0.0, object.aim))
@@ -134,7 +134,7 @@ func _wanted_loops(sim: Simulation) -> Dictionary:
 			out["skid"] = ["NinjaSlide", _facing(ninja.pos, ninja.floor_normal), Transform2D.IDENTITY]
 		elif ninja.state == Ninja.State.WALL:
 			out["wall"] = ["NinjaWallSlide", _facing(ninja.pos, ninja.wall_normal), Transform2D.IDENTITY]
-	for object in sim.objects:
+	for object in sim.steady:
 		if object is SimEnemies.HomingTurret and object.state == SimEnemies.HomingTurret.FLYING:  # 0x821A2B10
 			out[object] = ["HomingMissileTrailLoop", _facing(object.missile, object.dir), Transform2D.IDENTITY]
 		elif object is SimDrones.Laser and object.state == SimDrones.Shooter.FIRE:  # 0x821A4140

@@ -45,6 +45,7 @@ var _gave_up := false
 var _gold_before := 0  # antes da fase vencida, para o caso de ela ser repetida
 var _ended_for := 0.0  # segundos desde a morte ou a vitoria
 var _labels_alpha := 0.0
+var _overlay_shows := []  # de que situacao sao os textos fixos
 var _next_episode: Campaign.Episode  # troca de episodio quando a camera terminar de afastar
 var _jump_released := false  # o botao que comeca a fase nao pode virar pulo
 
@@ -311,18 +312,22 @@ func _read_level() -> LevelData:
 
 
 func _update_overlay() -> void:
-	var ended := (phase == Phase.DEAD or phase == Phase.WON) and (watch == Watch.OFF or watch == Watch.ENDED)
 	var shown_time := _watched_time if is_recorded() else time_left
+	_overlay.texts["TimeTxt"] = "%.2f" % shown_time
+	_overlay.values["TimeBar"] = clampf(shown_time / (episode.time * 2.0), 0.0, 1.0)  # 0x8212AC70
+	var shown := [phase, watch, _out_of_time, episode, level_index, sim]
+	if shown == _overlay_shows:
+		return
+	_overlay_shows = shown
+	var ended := (phase == Phase.DEAD or phase == Phase.WON) and (watch == Watch.OFF or watch == Watch.ENDED)
 	var hidden := {}
 	for entry: Array in [["LabelOutOfTime", _out_of_time and ended], ["LabelContinueRetry", ended]]:
 		if not entry[1]:
 			hidden[entry[0]] = true
 	_overlay.hidden_elements = hidden
-	_overlay.texts["TimeTxt"] = "%.2f" % shown_time
 	_overlay.texts["LevelTxt"] = sim.level.name if sim.level.name_id < 0 else ctx.loc.text(sim.level.name_id)
 	_overlay.texts["LabelContinueRetry"] = ctx.loc.text(1513 if phase == Phase.WON else 1514)
 	_overlay.texts["LabelEpisodeNrLevelNr"] = ctx.loc.text(31) % [episode.index, level_index]
-	_overlay.values["TimeBar"] = clampf(shown_time / (episode.time * 2.0), 0.0, 1.0)  # 0x8212AC70
 
 
 ## O nome da fase e os avisos surgem e somem em 0,3 s (0x8212AE38).

@@ -25,6 +25,38 @@ class Emitter:
 	var endless := false  # so termina quando mandam parar
 	var number := {}  # medidas proprias de cada tipo
 	var curve := {}  # idem, variando com o tempo ou ao longo do raio
+	var ramp: Ramp  # PART: cor e tamanho ao longo da vida, prontos para usar
+	var still_uvs := PackedVector2Array()  # do recorte parado; preenchido no primeiro uso
+
+
+## Cor e tamanho de 0 a 1, partidos nos pontos de todas as curvas: uma busca em vez de cinco.
+class Ramp:
+	var ends := PackedFloat32Array()  # fim de cada trecho
+	var from_color := PackedColorArray()
+	var to_color := PackedColorArray()
+	var from_size := PackedFloat32Array()
+	var to_size := PackedFloat32Array()
+
+	func _init(color: Array[PackedVector2Array], alpha: PackedVector2Array, size: PackedVector2Array) -> void:
+		var knots := {1.0: true}
+		for curve: PackedVector2Array in [color[0], color[1], color[2], alpha, size]:
+			for point in curve:
+				if point.x > 0.0 and point.x < 1.0:
+					knots[point.x] = true
+		var times := knots.keys()
+		times.sort()
+		var start := 0.0
+		for end: float in times:
+			# O comeco sai do meio e do fim: uma curva pode saltar bem no ponto.
+			var middle := (start + end) * 0.5
+			var last := EffectFile.sample_color(color, end, EffectFile.sample(alpha, end))
+			var half := EffectFile.sample_color(color, middle, EffectFile.sample(alpha, middle))
+			ends.append(end)
+			to_color.append(last)
+			from_color.append(half * 2.0 - last)
+			to_size.append(EffectFile.sample(size, end))
+			from_size.append(EffectFile.sample(size, middle) * 2.0 - to_size[-1])
+			start = end
 
 
 var texture: Texture2D
@@ -96,6 +128,7 @@ func _read_emitter() -> Emitter:
 			e.number.pull = _in.get_32()
 			e.number.force = Vector3(_in.get_float(), _in.get_float(), _in.get_float())
 			e.number.pull_force = _in.get_float()
+			e.ramp = Ramp.new(e.curve.color, e.curve.alpha, e.curve.size)
 		"BILL":
 			e.curve.size = _read_curve()
 			_in.get_32()  # plano em que fica; 0 = de frente, em todos os arquivos

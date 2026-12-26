@@ -11,7 +11,29 @@ const CHARACTERS := {
 	LevelData.ObjectType.NORMAL_DOOR: "NormalDoor", LevelData.ObjectType.LOCKED_DOOR: "LockedDoor",
 	LevelData.ObjectType.TRAP_DOOR: "TrapDoor", LevelData.ObjectType.FORCE_FIELD_DRONE: "ForceFieldDrone",
 }
+## Moveis desenhados so em volta da propria posicao: fora da area visivel, nao sao desenhados.
+const COMPACT := [LevelData.ObjectType.THWUMP, LevelData.ObjectType.BOUNCE_BLOCK,
+		LevelData.ObjectType.FLOOR_GUARD, LevelData.ObjectType.ZAP_DRONE, LevelData.ObjectType.ZAP_DRONE_CHASER,
+		LevelData.ObjectType.LASER_DRONE, LevelData.ObjectType.CHAIN_GUN_DRONE,
+		LevelData.ObjectType.FORCE_FIELD_DRONE, LevelData.ObjectType.ROTATING_TURRET]
+const COMPACT_SIZE := 2.0  # tiles, com folga
+## Passos ate as animacoes acabarem, com folga (0,2 s e 0,4 s).
+const STILL_EVENTS := ["gold", "explosion", "launch"]  # quando algum parado muda
+const PICKUP_TICKS := 30
+const LAUNCH_TICKS := 60
+## Quase sempre parados: ficam em camadas que so sao redesenhadas quando algum deles muda.
+const STILL := [LevelData.ObjectType.GOLD, LevelData.ObjectType.MINE, LevelData.ObjectType.LAUNCH_PAD,
+		LevelData.ObjectType.ONE_WAY_PLATFORM]
 const VICTORIES := 9
+
+
+## Objetos seguidos da lista, todos parados ou todos moveis. Na ordem da lista, o que fica por
+## cima continua por cima.
+class Layer extends Node2D:
+	var objects: Array[SimObject] = []
+	var still: bool
+	var look := -1  # o que foi desenhado por ultimo
+
 const WIN_SLIDE := 5.0  # 0x8219AB00
 ## Animacoes de morte: marcam que ossos se soltam.
 const WHOLE := "ragdoll"
@@ -19,16 +41,21 @@ const IN_PIECES := "ragdoll_detached"
 const IN_HALF := "ragdoll_cutinhalf"
 
 var sim: Simulation
+var visible_area := Rect2()  # em tiles; vazia: a fase toda
 var body: NinjaBody  # a ponta da faixa e, depois da morte, o corpo todo
 ## Faixa, roupa e colete. O traje classico (0x8274E70C).
 var ninja_colors: Array[Color] = [Color8(255, 0, 0), Color8(0, 0, 0), Color8(160, 160, 160)]
 
 var _data: GameData
 var _characters: Dictionary = {}
+var _natives: Dictionary = {}  # nome -> NativeCharacter
 var _textures: Dictionary = {}
 var _anim := "stand"
 var _anim_time := 0.0
 var _angles: Dictionary = {}  # objeto -> angulo suavizado
+var _awake := 0  # passos em que ainda vale olhar os parados
+var _canvas: Node2D  # a camada que esta sendo desenhada
+var _layers := Node2D.new()
 var _ninja := SmoothCanvas.new(_paint_ninja)  # por cima dos objetos
 var _push: Vector2  # por passo, para os ossos que ganham fisica
 var _push_center: Vector2
@@ -37,6 +64,7 @@ var _push_center: Vector2
 func _init(data: GameData) -> void:
 	_data = data
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(_layers)
 	add_child(_ninja)
 
 
@@ -44,10 +72,11 @@ func show_simulation(new_sim: Simulation) -> void:
 	sim = new_sim
 	_anim = "stand"
 	_anim_time = 0.0
-	body = NinjaBody.new(_character("Ninja").parents)
+	var parents := _character("Ninja").parents
+	body = NativeNinjaBody.new(_native("Ninja"), parents) if Native.enabled else NinjaBody.new(parents)
 	_move_body()
 	_angles.clear()
-	queue_redraw()
+	_build_layers()
 
 
 ## Mostra o ninja na mesma pose e com as mesmas cores de outra vista.
@@ -72,7 +101,7 @@ func after_step() -> void:
 	_move_body()
 	if sim.ninja.status == Ninja.Status.DEAD:
 		sim.dead_points = body.touchable()
-	queue_redraw()
+	_refresh_layers()
 
 
 ## Velocidade com que o corpo morto bateu no cenario neste passo.
@@ -96,20 +125,71 @@ func focus_points(look_ahead := LevelCamera.LOOK_AHEAD) -> PackedVector2Array:
 	return [sim.ninja.pos + sim.ninja.velocity * look_ahead]
 
 
-func _draw() -> void:
-	if sim == null:
-		return
+func _build_layers() -> void:
+	_awake = 1
+	for layer in _layers.get_children():
+		layer.free()
+	var layer: Layer = null
 	for object in sim.objects:
-		_draw_object(object)
+		var still := object.type in STILL
+		if layer == null or layer.still != still:
+			layer = Layer.new()
+			layer.still = still
+			layer.draw.connect(_draw_layer.bind(layer))
+			_layers.add_child(layer)
+		layer.objects.append(object)
+
+
+func _refresh_layers() -> void:
+	for event: Array in sim.events:
+		if event[0] in STILL_EVENTS:
+			_awake = maxi(PICKUP_TICKS, LAUNCH_TICKS) + 2
+	_awake -= 1
+	for layer: Layer in _layers.get_children():
+		if layer.still:
+			if _awake < 0:
+				continue
+			var look := 0
+			for object in layer.objects:
+				look = look * 31 + _look(object)
+			if look == layer.look:
+				continue
+			layer.look = look
+		layer.queue_redraw()
+
+
+## Numero que muda quando o desenho de um objeto parado muda.
+func _look(object: SimObject) -> int:
+	match object.type:
+		LevelData.ObjectType.GOLD:
+			return 0 if object.active else mini(object.counter, PICKUP_TICKS) + 1
+		LevelData.ObjectType.LAUNCH_PAD:
+			return mini(object.counter, LAUNCH_TICKS)
+	return 1 if object.active else 0
+
+
+func _draw_layer(layer: Layer) -> void:
+	_canvas = layer
+	var area := visible_area.grow(COMPACT_SIZE)
+	var all := layer.still or not visible_area.has_area()
+	for object in layer.objects:
+		if all or area.has_point(object.pos) or object.type not in COMPACT:
+			_draw_object(object)
 
 
 ## Chamar quando o ninja ou a camera mudar.
 func refresh_ninja() -> void:
-	_ninja.refresh(_character("Ninja").bounds(Transform2D.IDENTITY, body.poses))
+	if body is NativeNinjaBody:
+		_ninja.refresh(body.native.bounds())
+	else:
+		_ninja.refresh(_character("Ninja").bounds(Transform2D.IDENTITY, body.poses))
 
 
 func _paint_ninja(canvas: CanvasItem) -> void:
-	_character("Ninja").draw(canvas, Transform2D.IDENTITY, body.poses, ninja_colors)
+	if body is NativeNinjaBody:
+		body.native.draw(canvas.get_canvas_item(), ninja_colors)
+	else:
+		_character("Ninja").draw(canvas, Transform2D.IDENTITY, body.poses, ninja_colors)
 
 
 func _move_body() -> void:
@@ -120,7 +200,10 @@ func _move_body() -> void:
 
 
 func _step_body() -> void:
-	body.step(sim.world, _ninja_base(), _ninja_pose(), _push, _push_center)
+	if body is NativeNinjaBody:
+		body.step_native(sim.world, _ninja_base(), _anim, _pose_value(), _push, _push_center)
+	else:
+		body.step(sim.world, _ninja_base(), _character("Ninja").pose(_anim, _pose_value()), _push, _push_center)
 
 
 ## Como o corpo fica (0x8219A058): a mina despedaca, o laser corta ao meio, o resto derruba inteiro.
@@ -204,8 +287,11 @@ func _draw_door(door: SimItems.Door, seconds: float) -> void:
 
 
 func _show(character_name: String, at: Transform2D, anim: String, value := 0.0) -> void:
+	if Native.enabled:
+		_native(character_name).draw(_canvas.get_canvas_item(), at, anim, value)
+		return
 	var character := _character(character_name)
-	character.draw(self, at, character.pose(anim, value))
+	character.draw(_canvas, at, character.pose(anim, value))
 
 
 func _facing(pos: Vector2, normal: Vector2) -> Transform2D:
@@ -242,7 +328,8 @@ func _update_ninja_animation() -> void:
 	_anim_time += Ninja.DT * (absf(ninja.velocity.x) if next == "run" else 1.0)
 
 
-func _ninja_pose() -> Array[Character.Pose]:
+## Instante da animacao do ninja.
+func _pose_value() -> float:
 	var value := _anim_time
 	match _anim:  # estas seguem a velocidade em vez do tempo
 		"jump":
@@ -251,7 +338,7 @@ func _ninja_pose() -> Array[Character.Pose]:
 			value = _inverted("skid", absf(sim.ninja.velocity.x))
 		"fall":
 			value = -sim.ninja.velocity.y
-	return _character("Ninja").pose(_anim, value)
+	return value
 
 
 func _inverted(anim: String, value: float) -> float:
@@ -279,6 +366,13 @@ func _character(character_name: String) -> Character:
 		_characters[character_name] = Character.parse(
 				_data.read("Characters/%s.nchar" % character_name), _texture)
 	return _characters[character_name]
+
+
+func _native(character_name: String) -> RefCounted:
+	if not _natives.has(character_name):
+		_natives[character_name] = Native.create(&"NativeCharacter")
+		_natives[character_name].parse(_data.read("Characters/%s.nchar" % character_name), _texture)
+	return _natives[character_name]
 
 
 func _texture(path: String) -> Texture2D:
