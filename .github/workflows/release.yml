@@ -1,0 +1,161 @@
+# Compila Linux, Windows, Android e R36S e publica um release. So roda quando alguem pede:
+# aba Actions > Release > Run workflow, ou: gh workflow run release.yml -f version=1.1
+#
+# Precisa do segredo ANDROID_KEYSTORE (a chave em base64). Tem que ser sempre a mesma chave:
+# com outra, o Android recusa a atualizacao e a pessoa perde o progresso ao reinstalar.
+# Os testes nao rodam aqui: dependem dos arquivos originais do jogo, que nao vao para o GitHub.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, like 1.1 (also the tag)"
+        required: true
+        type: string
+      notes:
+        description: "Release notes (empty: list of changes)"
+        type: string
+      publish:
+        description: "Publish the release (off: only build, to test)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # liga o pipefail
+
+concurrency:
+  group: release
+
+env:
+  VERSION: ${{ inputs.version }}
+  GODOT_VERSION: 4.8-stable
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      GH_TOKEN: ${{ github.token }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check version, tag and Android key
+        run: |
+          dev/set_version.sh "$VERSION" 1
+          if [[ -z $KEYSTORE ]]; then
+            echo "::error::Missing the ANDROID_KEYSTORE secret"
+            exit 1
+          fi
+          if [[ $PUBLISH == true ]] && [[ -n $(git ls-remote --tags origin "refs/tags/$VERSION") ]]; then
+            echo "::error::Tag $VERSION already exists"
+            exit 1
+          fi
+
+  desktop-android:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # o codigo da versao do Android e o numero de commits
+      - uses: actions/cache@v6
+        id: godot
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot "$RUNNER_TEMP/godot"
+          cd "$RUNNER_TEMP/godot"
+          base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
+          editor=Godot_v${GODOT_VERSION}_linux.x86_64
+          templates=Godot_v${GODOT_VERSION}_export_templates.tpz
+          curl -fsSL --retry 3 --remote-name-all "$base/$editor.zip" "$base/$templates" "$base/SHA512-SUMS.txt"
+          grep -E " ($editor\.zip|$templates)$" SHA512-SUMS.txt > sums
+          [[ $(wc -l < sums) == 2 ]]
+          sha512sum -c sums
+          unzip -q "$editor.zip"
+          mv "$editor" ~/godot/godot
+          to=~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+          mkdir -p "$to"
+          unzip -qj "$templates" templates/{version.txt,android_release.apk,linux_release.x86_64,windows_release_x86_64.exe} -d "$to"
+      - name: Prepare the project
+        run: |
+          echo "GODOT=$HOME/godot/godot" >> "$GITHUB_ENV"
+          dev/set_version.sh "$VERSION" "$(git rev-list --count HEAD)"
+          ~/godot/godot --headless --path . --import
+      - name: Linux and Windows
+        run: dev/build_desktop.sh
+      - name: Open the Linux build
+        run: |
+          python3 -m zipfile -e build/decoNpiled-linux.zip "$RUNNER_TEMP/linux"
+          chmod +x "$RUNNER_TEMP/linux/decoNpiled.x86_64"
+          timeout 60 "$RUNNER_TEMP/linux/decoNpiled.x86_64" --headless --quit-after 120 2>&1 | tee "$RUNNER_TEMP/log"
+          ! grep -E "SCRIPT ERROR|Parse Error" "$RUNNER_TEMP/log"
+      - name: Android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          mkdir -p ~/.android
+          base64 -d <<< "$KEYSTORE" > ~/.android/debug.keystore
+          JAVA_HOME=$JAVA_HOME_17_X64 dev/build_apk.sh
+          rm ~/.android/debug.keystore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-android
+          path: |
+            build/decoNpiled-linux.zip
+            build/decoNpiled-windows.zip
+            build/decoNpiled.apk
+          if-no-files-found: error
+
+  r36s:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/deconpiled
+          key: r36s-${{ hashFiles('dev/build_native.sh', 'dev/build_r36s.sh') }}
+      - name: R36S
+        run: |
+          pipx install uv
+          dev/set_version.sh "$VERSION" 1
+          dev/build_r36s.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: r36s
+          path: build/deconpiled-r36s.zip
+          if-no-files-found: error
+
+  release:
+    if: inputs.publish
+    needs: [desktop-android, r36s]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          ls -lh files
+          if [[ -n $NOTES ]]; then notes=(--notes "$NOTES"); else notes=(--generate-notes); fi
+          gh release create "$VERSION" files/* --target "$GITHUB_SHA" --title "$VERSION" "${notes[@]}"
