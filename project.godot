@@ -14,6 +14,7 @@ config/name="decoNpiled"
 run/main_scene="res://app/app.tscn"
 config/version="0.1"
 config/quit_on_go_back=false
+config/project_settings_override="user://renderer.cfg"
 config/icon="res://ui/touch/art/icon.png"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 

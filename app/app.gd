@@ -263,6 +263,16 @@ func quit() -> void:
 	get_tree().quit()
 
 
+## O renderizador so muda ao abrir o jogo. O Android nao deixa o jogo se abrir de novo sozinho.
+func ask_restart() -> void:
+	if OS.has_feature("mobile"):
+		ask("The renderer will change the next time you open the game. Close it now?", quit)
+		return
+	ask("The game needs to restart to change the renderer. Restart now?", func() -> void:
+		OS.set_restart_on_exit(true, OS.get_cmdline_args())
+		quit())
+
+
 # --- Partida ---
 
 func start_game(episode: Campaign.Episode, first_level := 0) -> void:

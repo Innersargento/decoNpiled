@@ -203,7 +203,7 @@ func _help() -> void:
 	await _photo("ajustes")
 	settings.navigate(UIScreen.Nav.LEFT, false)
 	await _performance(settings)
-	settings.cancel()
+	await _renderer(settings)
 	await _wait(0.8)
 	_check("MainMenu")
 	for id in 15:
@@ -224,7 +224,9 @@ func _performance(settings: SettingsScreen) -> void:
 	app.apply_settings()
 	settings.screen.set_focus("SelectionBoxGore")
 	settings.navigate(UIScreen.Nav.DOWN, false)
-	_expect(settings.screen.focus_name() == SettingsScreen.PERFORMANCE, "botao Performance abaixo do sangue")
+	_expect(settings.screen.focus_name() == Settings.RENDERER, "renderizador abaixo do sangue")
+	settings.navigate(UIScreen.Nav.DOWN, false)
+	_expect(settings.screen.focus_name() == SettingsScreen.PERFORMANCE, "botao Performance abaixo do renderizador")
 	await _photo("ajustes_desempenho")
 	settings.accept()
 	await _wait(0.8)
@@ -262,6 +264,25 @@ func _performance(settings: SettingsScreen) -> void:
 	app.settings.save(saved)
 	app.apply_settings()
 	settings.screen.values = saved.duplicate()
+
+
+## Trocar o renderizador grava o arquivo que o Godot le ao abrir e pergunta se reinicia.
+func _renderer(settings: SettingsScreen) -> void:
+	var saved := app.settings.values.duplicate()
+	var other := Renderer.VULKAN if Renderer.running() == Renderer.OPENGL else Renderer.OPENGL
+	app.settings.values[Settings.RENDERER] = Renderer.running()
+	settings.screen.values[Settings.RENDERER] = other
+	settings.screen.set_focus("OkBtn")
+	settings.accept()
+	await _wait(0.8)
+	_expect(app.top() is DialogScreen, "pergunta se reinicia")
+	await _photo("renderizador")
+	var file := ConfigFile.new()
+	file.load(Renderer.PATH)
+	_expect(file.get_value("rendering", "renderer/rendering_method", "") == Renderer.METHODS[other], "escolha gravada para o Godot")
+	app.top().cancel()
+	app.settings.save(saved)
+	Renderer.save(saved[Settings.RENDERER])
 
 
 func _starts_with(prefix: String) -> Callable:

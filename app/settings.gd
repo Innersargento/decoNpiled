@@ -3,9 +3,10 @@ extends RefCounted
 ## Opcoes do jogador. As chaves sao os nomes dos elementos da tela Settings e da PerformanceScreen.
 
 const PATH := "user://settings.cfg"
+const RENDERER := "Renderer"
 const DEFAULTS := {
 	"SoundSlider": 100, "MusicSlider": 100, "NinjaSelect": 0, "SelectionBoxVibration": 1,
-	"SelectionBoxGore": 1,
+	"SelectionBoxGore": 1, RENDERER: Renderer.OPENGL,
 	"PerfOverlay": 0, "PerfFps": 1, "PerfFrame": 1, "PerfLimit": 1, "PerfCpu": 1, "PerfGpu": 1,
 	"PerfDraws": 0, "PerfMemory": 0, "PerfDevice": 0, "PerfGraph": 0,
 }
@@ -21,6 +22,8 @@ func _init() -> void:
 
 
 func save(new_values: Dictionary) -> void:
+	if new_values[RENDERER] != values[RENDERER]:
+		Renderer.save(new_values[RENDERER])
 	values = new_values.duplicate()
 	var file := ConfigFile.new()
 	for key: String in values:
