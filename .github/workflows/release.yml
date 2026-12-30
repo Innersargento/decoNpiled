@@ -121,6 +121,10 @@ jobs:
           pipx install uv
           dev/set_version.sh "$VERSION" 1
           dev/build_r36s.sh
+      - name: Check Vulkan in the R36S zip
+        run: |
+          unzip -p build/deconpiled-r36s.zip deconpiled/vulkan/godot471.aarch64 > "$RUNNER_TEMP/godot"
+          grep -qa vkCreateInstance "$RUNNER_TEMP/godot"
       - uses: actions/upload-artifact@v7
         with:
           name: r36s

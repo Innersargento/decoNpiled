@@ -60,14 +60,17 @@ native="$GAMEDIR/native/deconpiled.gdextension"
 $GPTOKEYB2 "godot471" -x > /dev/null 2>&1 &
 pm_platform_helper "$godot_dir/$godot_executable"
 
-# Abre o jogo. Uso: run_game "<modo do westonwrap>" <opcoes de video do Godot>
+# O Godot do runtime nao tem Vulkan: para ele o port traz o seu.
+vulkan_godot="$GAMEDIR/vulkan/$godot_executable"
+
+# Abre o jogo. Uso: run_game "<modo do westonwrap>" <executavel> <opcoes de video do Godot>
 run_game() {
-  local mode=$1
-  shift
+  local mode=$1 godot=$2
+  shift 2
   $ESUDO env CRUSTY_BLOCK_INPUT=1 \
   "$weston_dir/westonwrap.sh" $mode \
   XDG_DATA_HOME="$CONFDIR" DECONPILED_IMPORT="$GAMEDIR/gamefile" DECONPILED_NATIVE="$native" \
-  "$godot_dir/$godot_executable" \
+  "$godot" \
   --resolution "${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}" -f \
   "$@" --audio-driver ALSA --main-pack "$GAMEDIR/deconpiled.pck"
   $ESUDO "$weston_dir/westonwrap.sh" cleanup
@@ -79,7 +82,7 @@ userdir="$CONFDIR/godot/app_userdata/decoNpiled"
 while true; do
   $ESUDO rm -f "$userdir/restart"
   if grep -q '^renderer/rendering_method="mobile"' "$userdir/renderer.cfg" 2>/dev/null; then
-    run_game "drm gl kiosk system" --rendering-method mobile --rendering-driver vulkan
+    run_game "drm gl kiosk system" "$vulkan_godot" --rendering-method mobile --rendering-driver vulkan
     if [ ! -f "$userdir/renderer_ok" ]; then
       echo "Vulkan was not confirmed, going back to OpenGL"
       $ESUDO rm -f "$userdir/renderer.cfg"
@@ -88,7 +91,7 @@ while true; do
       continue
     fi
   else
-    run_game "headless noop kiosk crusty_x11egl" --rendering-driver opengl3_es
+    run_game "headless noop kiosk crusty_x11egl" "$godot_dir/$godot_executable" --rendering-driver opengl3_es
   fi
   [ -f "$userdir/restart" ] || break
 done
