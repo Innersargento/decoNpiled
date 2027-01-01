@@ -59,6 +59,8 @@ var _hit: Dictionary = {}  # nome -> Rect2 na tela
 var _time := 0.0
 var _clock := 0.0
 var _hold_steps := 0
+var _hud: RefCounted  # NativeHud, quando a tela e desenhada em C++
+var _hud_device := -1
 var _bars: Dictionary = {}  # barra -> [valor mostrado, tempo do ganho]
 
 
@@ -68,6 +70,35 @@ func _init(ctx: UIContext, screen_layout: ScreenData) -> void:
 	name = layout.name
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_register(layout.root)
+
+
+## Passa a desenhar em C++, se a biblioteca estiver ligada e a tela for simples como o HUD da
+## partida: um painel com retangulos, textos e barras, sem animacao nem foco. Chamar antes de mostrar.
+func use_native() -> void:
+	if not Native.enabled or not layout.anims_in.is_empty() or not layout.anims_out.is_empty() \
+			or layout.root.type != ScreenData.Type.PANEL:
+		return
+	var hud := Native.create(&"NativeHud")
+	if hud == null:
+		return
+	for e in layout.root.children:
+		var rect := Rect2((layout.root.rect.position.floor() + e.rect.position).floor(), e.rect.size)
+		match e.type:
+			ScreenData.Type.STATIC_TEXT:
+				hud.add_text(e.name, rect, e.color, _ctx.loc.text(e.text_id), e.align)
+			ScreenData.Type.PROGRESS_BAR:
+				hud.add_bar(e.name, rect, e.color)
+				_bars[e.name] = [0.0, 0.0]
+			ScreenData.Type.STATIC_ART when e.texture.is_empty() and e.rect.size.x < SIZE.x:
+				hud.add_rect(e.name, rect, e.color)
+			_:
+				_bars.clear()
+				return
+	_hud = hud
+
+
+func is_native() -> bool:
+	return _hud != null
 
 
 func element(element_name: String) -> ScreenData.Element:
@@ -277,11 +308,22 @@ func _needs_redraw() -> bool:
 
 
 func _draw() -> void:
+	if _hud != null:
+		_draw_native()
+		return
 	_hit.clear()
 	_sliding_text = false
 	for insert: CanvasItem in inserts.values():
 		insert.modulate.a = 0.0  # ate o elemento dele ser desenhado
 	_draw_element(layout.root, Vector2.ZERO, 1.0)
+
+
+func _draw_native() -> void:
+	var font := _ctx.loc.large_font
+	if _hud_device != KeyArt.device:
+		_hud_device = KeyArt.device
+		_hud.set_font(font.native_table(), font.pages(), font.line_height, font.spacing)
+	_hud.draw(get_canvas_item(), texts, tints, scales, hidden_elements, values, _bars)
 
 
 func _register(e: ScreenData.Element) -> void:

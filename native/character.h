@@ -51,7 +51,19 @@ protected:
 	static void _bind_methods();
 
 public:
+	// Poligonos ja transformados que ainda nao foram desenhados: o Godot faz uma chamada de desenho por
+	// canvas_item_add_triangle_array, entao os seguidos vao juntos.
+	struct Batch {
+		PackedInt32Array indices;
+		PackedVector2Array points;
+		PackedColorArray painted;
+		void flush(RID canvas);
+	};
+
 	std::vector<int> parents;
+
+	// Como draw(), mas os poligonos ficam em `batch` ate o flush().
+	void draw_into(Batch &batch, RID canvas, Transform2D base, const String &anim, double value);
 
 	// `load_texture`: recebe o caminho e devolve a textura.
 	bool parse(const PackedByteArray &bytes, const Callable &load_texture);
@@ -60,6 +72,7 @@ public:
 	void pose(const String &anim, double value, std::vector<Pose> &out) const;
 	Rect2 bounds_of(const std::vector<Pose> &poses) const;
 	void draw_poses(RID canvas, Transform2D base, const std::vector<Pose> &poses, const Array &colors);
+	void add_poses(Batch &batch, RID canvas, Transform2D base, const std::vector<Pose> &poses, const Array &colors);
 	void draw(RID canvas, Transform2D base, const String &anim, double value);
 };
 

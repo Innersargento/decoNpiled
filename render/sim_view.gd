@@ -32,6 +32,7 @@ const VICTORIES := 9
 class Layer extends Node2D:
 	var objects: Array[SimObject] = []
 	var still: bool
+	var from := 0  # posicao do primeiro na lista da simulacao
 	var look := -1  # o que foi desenhado por ultimo
 
 const WIN_SLIDE := 5.0  # 0x8219AB00
@@ -55,6 +56,7 @@ var _anim_time := 0.0
 var _angles: Dictionary = {}  # objeto -> angulo suavizado
 var _awake := 0  # passos em que ainda vale olhar os parados
 var _canvas: Node2D  # a camada que esta sendo desenhada
+var _fast: RefCounted  # NativeView: o desenho dos objetos em C++, ou null
 var _layers := Node2D.new()
 var _ninja := SmoothCanvas.new(_paint_ninja)  # por cima dos objetos
 var _push: Vector2  # por passo, para os ossos que ganham fisica
@@ -76,6 +78,10 @@ func show_simulation(new_sim: Simulation) -> void:
 	body = NativeNinjaBody.new(_native("Ninja"), parents) if Native.enabled else NinjaBody.new(parents)
 	_move_body()
 	_angles.clear()
+	_fast = null
+	if sim.native() != null and ClassDB.class_exists(&"NativeView"):
+		_fast = Native.create(&"NativeView")
+		_fast.setup(sim.native(), _native)
 	_build_layers()
 
 
@@ -130,11 +136,13 @@ func _build_layers() -> void:
 	for layer in _layers.get_children():
 		layer.free()
 	var layer: Layer = null
-	for object in sim.objects:
+	for i in sim.objects.size():
+		var object := sim.objects[i]
 		var still := object.type in STILL
 		if layer == null or layer.still != still:
 			layer = Layer.new()
 			layer.still = still
+			layer.from = i
 			layer.draw.connect(_draw_layer.bind(layer))
 			_layers.add_child(layer)
 		layer.objects.append(object)
@@ -150,8 +158,11 @@ func _refresh_layers() -> void:
 			if _awake < 0:
 				continue
 			var look := 0
-			for object in layer.objects:
-				look = look * 31 + _look(object)
+			if _fast != null:
+				look = _fast.look(layer.from, layer.objects.size())
+			else:
+				for object in layer.objects:
+					look = look * 31 + _look(object)
 			if look == layer.look:
 				continue
 			layer.look = look
@@ -169,6 +180,9 @@ func _look(object: SimObject) -> int:
 
 
 func _draw_layer(layer: Layer) -> void:
+	if _fast != null:
+		_fast.draw(layer.get_canvas_item(), layer.from, layer.objects.size(), layer.still, visible_area)
+		return
 	_canvas = layer
 	var area := visible_area.grow(COMPACT_SIZE)
 	var all := layer.still or not visible_area.has_area()

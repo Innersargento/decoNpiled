@@ -16,9 +16,131 @@ func _init() -> void:
 		quit(1)
 		return
 	_games()
+	_simulations()
 	_effects()
+	_hud()
 	print("nativo: %d falhas" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+## O estado inteiro da simulacao, passo a passo, em todas as partidas gravadas e em todas as fases
+## jogadas ao acaso (que morrem de jeitos que as partidas nao mostram).
+func _simulations() -> void:
+	var replays := Array(_data.list(".dat")).filter(func(path: String) -> bool:
+		return path.to_lower().contains("replays/"))
+	var steps := 0
+	var time := [0, 0]
+	var runs: Array = replays + Array(_data.list(".nlev"))
+	for path: String in runs:
+		var tracks := []
+		for native in 2:
+			Native.enabled = native == 1
+			seed(5)
+			tracks.append(_states(path, time, native))
+		var a: Array = tracks[0]
+		var b: Array = tracks[1]
+		var wrong := -1
+		for k in mini(a.size(), b.size()):
+			if a[k] != b[k]:
+				wrong = k
+				break
+		steps += a.size()
+		if wrong >= 0:
+			_expect(false, "%s: passo %d\n  gd  %s\n  c++ %s" % [path, wrong, _differs(a[wrong], b[wrong]),
+					_differs(b[wrong], a[wrong])])
+		else:
+			_expect(a.size() == b.size(), "%s: %d passos e %d" % [path, a.size(), b.size()])
+		if failures > 5:
+			break
+	Native.enabled = true
+	print("simulacao: %d partidas e fases, %d passos; GDScript %d ms, C++ %d ms" % [runs.size(), steps,
+			time[0] / 1000, time[1] / 1000])
+
+
+func _differs(a: Array, b: Array) -> Array:
+	var out := []
+	for i in mini(a.size(), b.size()):
+		if a[i] != b[i]:
+			out.append([i, a[i]])
+	return out.slice(0, 4)
+
+
+func _states(path: String, time: Array, native: int) -> Array:
+	var player: Replay.Player = null
+	var sim: Simulation
+	if path.ends_with(".dat"):
+		player = Replay.Player.new(Replay.parse(_data.read(path)))
+		sim = player.sim
+	else:
+		sim = Simulation.new(LevelData.parse(_data.read(path)))
+	var view := SimView.new(_data)
+	root.add_child(view)
+	view.show_simulation(sim)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(path)
+	var axis := 0
+	var jump := false
+	var out := []
+	var dead := 0
+	while (player != null and not player.finished()) or (player == null and out.size() < 900 and dead < 90):
+		var start := Time.get_ticks_usec()
+		if player != null:
+			player.advance()
+		else:
+			if rng.randf() < 0.04:
+				axis = rng.randi_range(-1, 1)
+			if rng.randf() < 0.08:
+				jump = not jump
+			if out.size() == 700:
+				sim.explode_ninja()
+			sim.step(axis, jump)
+		time[native] += Time.get_ticks_usec() - start
+		view.after_step()
+		dead += 1 if sim.ninja.status != Ninja.Status.ALIVE else 0
+		var n := sim.ninja
+		var state := [n.pos, n.prev_pos, n.velocity, n.state, n.status, n.death, n.state_ticks, n.gold,
+				n.win_pos, n.facing_left, n.in_air, n.heavy, n.touching_wall, n.wall_normal, n.floor_normal,
+				n.jump_dir, n.angle, sim.gold_taken, sim.events.duplicate(true),
+				[] if n.blow == null else [n.blow.cause, n.blow.at, n.blow.force, n.blow.velocity, n.blow.touched]]
+		for object in sim.objects:
+			for field in ["pos", "state", "counter", "active", "open", "used", "powered", "moving", "side", "dir",
+					"target", "aim", "length", "shot_length", "shot_dir", "fired", "missile", "speed", "angle",
+					"travel", "offset", "charge", "alternate"]:
+				var value: Variant = object.get(field)
+				if value != null:
+					state.append(value)
+			if object is SimItems.Door:
+				state.append(object.edges.closed)
+		for point in sim.dead_points:
+			state.append(point.pos)
+		out.append(state)
+	view.free()
+	return out
+
+
+## O texto do HUD montado pelas duas fontes: mesmas letras nos mesmos lugares.
+func _hud() -> void:
+	var loc := Localization.new()
+	loc.load_language(_data, "English")
+	var font := loc.large_font
+	font.set_device_art(KeyArt.text_art())
+	var native := Native.create(&"NativeHud")
+	native.set_font(font.native_table(), font.pages(), font.line_height, font.spacing)
+	var texts := ["0.00", "90.00", "123.45", "duas\nlinhas", "", "palavra " + "x".repeat(60)]
+	for id in [10, 31, 1502, 1503, 1504, 1512, 1513, 1514]:
+		texts.append(loc.text(id))
+	for text: String in texts:
+		for wrap: float in [130.0, 440.0, 680.0, BitmapFont.NO_WRAP]:
+			var line := font._line(text, wrap)
+			var expected := PackedFloat32Array([line.size.x, line.size.y])
+			for i in line.pages.size():
+				var place := line.places[i]
+				var uv := line.uvs[i]
+				expected.append_array([font.pages().find(line.pages[i]), place.position.x, place.position.y,
+						place.size.x, place.size.y, uv.position.x, uv.position.y, uv.size.x, uv.size.y,
+						float(line.is_art[i])])
+			_expect(native.layout(text, wrap) == expected, "HUD: texto '%s' com largura %f" % [text, wrap])
+	print("HUD: %d textos conferidos" % texts.size())
 
 
 ## Partidas gravadas; perto do fim o ninja morre de cada jeito.
@@ -53,7 +175,7 @@ func _track(index: int, cause: int) -> PackedVector2Array:
 	for step in STEPS:
 		var ninja := player.sim.ninja
 		if step == STEPS - 200:
-			ninja.kill(cause, ninja.pos + Vector2(0.3, -0.2), 6.0, ninja.velocity, ninja.pos)
+			player.sim.kill_ninja(cause, ninja.pos + Vector2(0.3, -0.2), 6.0, ninja.velocity, ninja.pos)
 		player.advance()
 		view.after_step()
 		out.append(ninja.pos)

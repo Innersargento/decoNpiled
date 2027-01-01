@@ -231,7 +231,7 @@ void NativeCharacter::paint(Shape &shape, const std::vector<Color> &colors, doub
 	}
 }
 
-void NativeCharacter::draw_poses(RID canvas, Transform2D base, const std::vector<Pose> &poses, const Array &colors) {
+void NativeCharacter::add_poses(Batch &batch, RID canvas, Transform2D base, const std::vector<Pose> &poses, const Array &colors) {
 	RenderingServer *server = RenderingServer::get_singleton();
 	std::vector<Color> suit;
 	for (int i = 0; i < colors.size(); i++) {
@@ -243,17 +243,45 @@ void NativeCharacter::draw_poses(RID canvas, Transform2D base, const std::vector
 			continue;
 		}
 		Vector2 size(shape.scale_x ? p.scale.x : 1.0f, shape.scale_y ? p.scale.y : 1.0f);
-		server->canvas_item_add_set_transform(canvas,
-				base * p.transform * shape.transform * Transform2D(0.0, size, 0.0, Vector2()));
+		Transform2D at = base * p.transform * shape.transform * Transform2D(0.0, size, 0.0, Vector2());
 		if (shape.texture.is_valid()) {
+			batch.flush(canvas);  // a ordem das partes e a ordem de quem cobre quem
+			server->canvas_item_add_set_transform(canvas, at);
 			server->canvas_item_add_texture_rect(canvas, Rect2(-0.5, -0.5, 1, 1), shape.texture->get_rid(), false,
 					Color(1, 1, 1, real_t(p.alpha)));
+			server->canvas_item_add_set_transform(canvas, Transform2D());
 		} else {
 			paint(shape, suit, p.alpha);
-			server->canvas_item_add_triangle_array(canvas, shape.indices, shape.points, shape.painted);
+			int first = int(batch.points.size());
+			for (int i = 0; i < shape.points.size(); i++) {
+				batch.points.push_back(at.xform(shape.points[i]));
+			}
+			batch.painted.append_array(shape.painted);
+			for (int i = 0; i < shape.indices.size(); i++) {
+				batch.indices.push_back(first + shape.indices[i]);
+			}
 		}
 	}
-	server->canvas_item_add_set_transform(canvas, Transform2D());
+}
+
+void NativeCharacter::Batch::flush(RID canvas) {
+	if (!indices.is_empty()) {
+		RenderingServer::get_singleton()->canvas_item_add_triangle_array(canvas, indices, points, painted);
+		indices.clear();
+		points.clear();
+		painted.clear();
+	}
+}
+
+void NativeCharacter::draw_poses(RID canvas, Transform2D base, const std::vector<Pose> &poses, const Array &colors) {
+	Batch batch;
+	add_poses(batch, canvas, base, poses, colors);
+	batch.flush(canvas);
+}
+
+void NativeCharacter::draw_into(Batch &batch, RID canvas, Transform2D base, const String &anim, double value) {
+	pose(anim, value, scratch);
+	add_poses(batch, canvas, base, scratch, Array());
 }
 
 void NativeCharacter::draw(RID canvas, Transform2D base, const String &anim, double value) {

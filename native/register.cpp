@@ -1,5 +1,8 @@
 #include "character.h"
 #include "effects.h"
+#include "hud.h"
+#include "sim.h"
+#include "view.h"
 #include "world.h"
 
 #include <gdextension_interface.h>
@@ -11,6 +14,9 @@ static void start(ModuleInitializationLevel level) {
 		GDREGISTER_CLASS(NativeCharacter);
 		GDREGISTER_CLASS(NativeBody);
 		GDREGISTER_CLASS(NativeEffects);
+		GDREGISTER_CLASS(NativeHud);
+		GDREGISTER_CLASS(NativeSim);
+		GDREGISTER_CLASS(NativeView);
 	}
 }
 

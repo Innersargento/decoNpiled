@@ -23,6 +23,7 @@ var gold_taken := 0  # neste passo
 ## Pontos do corpo do ninja morto; quem simula o corpo os entrega aqui.
 var dead_points: Array[SimBody] = []
 var _exploded := false
+var _native: RefCounted  # NativeSim: o passo em C++, e estes objetos so o espelham
 var events: Array = []  # [nome, posicao], para efeitos e sons
 
 
@@ -47,16 +48,39 @@ func _init(new_level: LevelData) -> void:
 			if object is SimDrones.Laser or object is SimDrones.ChainGun or object is SimEnemies.GaussTurret:
 				shooters.append(object)
 	ninja = Ninja.new(start + Vector2(0.0, 0.1))
+	if world.native != null:
+		_native = Native.create(&"NativeSim")
+		_native.setup(self, Ninja.Blow.new())
 
 
 ## O jogador desistiu ou o tempo acabou.
 func explode_ninja() -> void:
+	if _native != null:
+		_native.explode()
+		return
 	if ninja.status != Ninja.Status.WON:
 		ninja.kill(Ninja.Death.EXPLOSION, ninja.pos, 4.0, Vector2.ZERO, ninja.pos)
 		_exploded = true
 
 
+## NativeSim, ou null.
+func native() -> RefCounted:
+	return _native
+
+
+## Para os testes: ninja.kill() vindo de fora da simulacao. Com a biblioteca em C++, o ninja daqui e
+## so o espelho, e escrever nele nao muda nada.
+func kill_ninja(cause: int, at: Vector2, force: float, velocity: Vector2, touched: Vector2) -> void:
+	if _native != null:
+		_native.kill_ninja(cause, at, force, velocity, touched)
+	else:
+		ninja.kill(cause, at, force, velocity, touched)
+
+
 func step(axis: float, jump: bool) -> void:
+	if _native != null:
+		_native.step(axis, jump)
+		return
 	events.clear()
 	if _exploded:
 		events.append(["explosion", ninja.pos])  # 0x82197E98

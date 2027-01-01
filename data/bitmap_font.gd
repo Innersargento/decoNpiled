@@ -75,6 +75,23 @@ func set_device_art(art: Dictionary) -> void:
 			_device_art[device][code] = _whole_texture(art[device][code])
 
 
+## Para o NativeHud: por letra, [codigo, pagina, uv (4), deslocamento (2), tamanho (2), avanco,
+## e_botao_do_controle], ja com os desenhos do aparelho em uso.
+func native_table() -> PackedFloat32Array:
+	var all := _glyphs.duplicate()
+	all.merge(_device_art.get(KeyArt.device, {}), true)
+	var out := PackedFloat32Array()
+	for code: int in all:
+		var g: Glyph = all[code]
+		out.append_array([code, g.page, g.uv.position.x, g.uv.position.y, g.uv.size.x, g.uv.size.y,
+				g.offset.x, g.offset.y, g.size.x, g.size.y, g.advance, float(code >= 0xFF00 and code <= 0xFF09)])
+	return out
+
+
+func pages() -> Array[Texture2D]:
+	return _pages
+
+
 func has_letter(letter: String) -> bool:
 	return letter == " " or _glyphs.has(letter.unicode_at(0))
 

@@ -59,6 +59,7 @@ func _init(context: UIContext, campaign: Campaign, new_episode: Campaign.Episode
 	_view = LevelView.new(ctx.data)
 	add_child(_view)
 	_overlay = ctx.open_screen(_overlay_name())
+	_overlay.use_native()  # o relogio faz o HUD ser redesenhado a cada passo
 	_overlay.scales["LevelTxt"] = 2.0  # 0x82126BD0
 	add_child(_overlay)
 
