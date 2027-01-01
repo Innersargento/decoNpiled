@@ -21,21 +21,6 @@ if [[ ! -x $godot ]]; then
 	chmod +x "$godot"
 fi
 
-# O Godot do PortMaster foi compilado sem Vulkan: o modo Vulkan usa o template oficial, que vai no zip.
-# Ele vem num arquivo de 1,2 GB com todos os templates; so o do arm64 fica no cache.
-template=$cache/godot-$version-linux_release.arm64
-if [[ ! -s $template ]]; then
-	mkdir -p "$cache/templates"
-	templates=Godot_v$version-stable_export_templates.tpz
-	base=https://github.com/godotengine/godot/releases/download/$version-stable
-	(cd "$cache/templates" &&
-		curl -fL --retry 3 --remote-name-all "$base/$templates" "$base/SHA512-SUMS.txt" &&
-		grep " $templates\$" SHA512-SUMS.txt | sha512sum -c &&
-		unzip -qoj "$templates" templates/linux_release.arm64)
-	mv "$cache/templates/linux_release.arm64" "$template"
-	rm -rf "$cache/templates"
-fi
-
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/project" "$work/zip/deconpiled/gamefile" "$work/home" build
@@ -51,7 +36,6 @@ export XDG_DATA_HOME=$work/home XDG_CONFIG_HOME=$work/home XDG_CACHE_HOME=$work/
 [[ -s $work/zip/deconpiled/deconpiled.pck ]]
 
 install -m 755 dev/r36s/decoNpiled.sh "$work/zip/"
-install -D -m 755 "$template" "$work/zip/deconpiled/vulkan/godot471.aarch64"
 install -m 644 dev/r36s/port.json "$work/zip/deconpiled/"
 install -m 644 dev/r36s/README.txt "$work/zip/deconpiled/gamefile/"
 rm -f "$out"
