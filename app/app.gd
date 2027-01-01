@@ -7,7 +7,6 @@ extends Node2D
 
 const REPEAT_DELAY := 0.4
 const REPEAT_INTERVAL := 0.1
-const CONFIRM_TIME := 20  # segundos
 const NAV_ACTIONS := ["ui_left", "ui_right", "ui_up", "ui_down"]  # na ordem de UIScreen.Nav
 
 var ctx: UIContext
@@ -106,7 +105,6 @@ func _start(data: GameData) -> void:
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 	_start_from_args()
-	_confirm_renderer()
 
 
 func _process(delta: float) -> void:
@@ -271,28 +269,8 @@ func ask_restart() -> void:
 		ask("The renderer will change the next time you open the game. Close it now?", quit)
 		return
 	ask("The game needs to restart to change the renderer. Restart now?", func() -> void:
-		if OS.has_feature(SmoothCanvas.HANDHELD):
-			Renderer.ask_launcher_to_restart()
-		else:
-			OS.set_restart_on_exit(true, OS.get_cmdline_args())
+		OS.set_restart_on_exit(true, OS.get_cmdline_args())
 		quit())
-
-
-## No R36S o Vulkan pode abrir com a tela preta: sem um "sim" a tempo, o jogo fecha e o lancador
-## o abre de novo em OpenGL.
-func _confirm_renderer() -> void:
-	if not Renderer.needs_confirmation():
-		return
-	if Renderer.running() != Renderer.VULKAN:
-		quit()
-		return
-	ask("The game is now using Vulkan. Keep it? Without an answer, it goes back to OpenGL in %d seconds."
-			% CONFIRM_TIME, Renderer.confirm)
-	var give_up := func() -> void:
-		if Renderer.needs_confirmation():
-			quit()
-	top().screen.closed.connect(give_up)
-	get_tree().create_timer(CONFIRM_TIME).timeout.connect(give_up)
 
 
 # --- Partida ---

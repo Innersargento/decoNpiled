@@ -41,7 +41,8 @@ func _setup() -> void:
 	screen.values = app.settings.values.duplicate()
 	_remove_online_part()
 	_add_performance_button()
-	_add_renderer_box()
+	if Renderer.can_choose():
+		_add_renderer_box()
 	var costumes := PackedStringArray()
 	for id in app.costumes.name_ids():
 		costumes.append(_text(id))
